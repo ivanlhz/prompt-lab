@@ -136,8 +136,15 @@ export default function VideoTaskCard({
         {task.source_image_url ? (
           <img
             src={task.source_image_url}
-            alt="Source image"
+            alt={task.last_image_url ? "First frame" : "Source image"}
             className="absolute left-2 top-2 z-[2] size-10 rounded-md border border-app-border object-cover"
+          />
+        ) : null}
+        {task.last_image_url ? (
+          <img
+            src={task.last_image_url}
+            alt="Last frame"
+            className="absolute right-2 top-2 z-[2] size-10 rounded-md border border-app-border object-cover"
           />
         ) : null}
 

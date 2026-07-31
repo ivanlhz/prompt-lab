@@ -15,6 +15,7 @@ import type { VideoEstimateResponse, VideoModelSpec, VideoProviderInfo } from ".
 const MODE_OPTIONS: { value: VideoFormState["mode"]; label: string }[] = [
   { value: "t2v", label: "Text" },
   { value: "i2v", label: "Image" },
+  { value: "first_last", label: "First + Last" },
 ];
 
 interface Props {
@@ -30,13 +31,15 @@ interface Props {
   resolutionChoices: ResolutionChoice[];
   durationForced: boolean;
   forcedDurationValue: number | null;
+  durationForcedByMode: boolean;
   costState: CostEstimateVisualState;
   estimate: VideoEstimateResponse | null;
   estimateErrorMessage: string | null;
   ctaDisabled: boolean;
   ctaLabel: string;
   ctaReason: string | null;
-  imageInput: VideoImageInputUploadProps;
+  firstImageInput: VideoImageInputUploadProps;
+  lastImageInput: VideoImageInputUploadProps & { disabled?: boolean; disabledReason?: string | null };
   onSubmit: () => void;
 }
 
@@ -119,18 +122,21 @@ export default function VideoGenerateForm({
   resolutionChoices,
   durationForced,
   forcedDurationValue,
+  durationForcedByMode,
   costState,
   estimate,
   estimateErrorMessage,
   ctaDisabled,
   ctaLabel,
   ctaReason,
-  imageInput,
+  firstImageInput,
+  lastImageInput,
   onSubmit,
 }: Props) {
   const requiresI2v = form.mode === "i2v";
+  const requiresFirstLast = form.mode === "first_last";
   const models = (provider?.models ?? []).filter((m) =>
-    requiresI2v ? m.supports_i2v : m.supports_t2v
+    requiresI2v ? m.supports_i2v : requiresFirstLast ? m.supports_first_last : m.supports_t2v
   );
 
   return (
@@ -204,7 +210,21 @@ export default function VideoGenerateForm({
               <GroupHeader>Shot</GroupHeader>
               {requiresI2v ? (
                 <div className="mb-4">
-                  <VideoImageInput label="Source image" {...imageInput} />
+                  <VideoImageInput label="Source image" {...firstImageInput} />
+                </div>
+              ) : null}
+              {requiresFirstLast ? (
+                <div className="relative mb-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <VideoImageInput label="First frame" {...firstImageInput} />
+                    <VideoImageInput label="Last frame" {...lastImageInput} />
+                  </div>
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 text-app-subtext sm:rotate-0"
+                    aria-hidden="true"
+                  >
+                    &rarr;
+                  </span>
                 </div>
               ) : null}
               <Label htmlFor="video-prompt">Prompt</Label>
@@ -258,8 +278,9 @@ export default function VideoGenerateForm({
                     )}
                     {durationForced ? (
                       <p className="mt-1.5 text-xs text-amber-300">
-                        {form.resolution} locks duration to {forcedDurationValue}s on this model. Switch
-                        to another resolution to pick another duration.
+                        {durationForcedByMode
+                          ? `First and last frame runs are always ${forcedDurationValue}s on this model.`
+                          : `${form.resolution} locks duration to ${forcedDurationValue}s on this model. Switch to another resolution to pick another duration.`}
                       </p>
                     ) : null}
                   </div>

@@ -13,6 +13,7 @@ export default function VideoStudio() {
     spec,
     durationForced,
     forcedDurationValue,
+    durationForcedByMode,
     costState,
     estimate,
     estimateErrorMessage,
@@ -38,7 +39,8 @@ export default function VideoStudio() {
     reuseSettings,
     announcement,
     budget,
-    imageInput,
+    firstImageInput,
+    lastImageInput,
   } = useVideoStudio();
 
   const durationChoice = models.durationOptions(spec);
@@ -90,13 +92,15 @@ export default function VideoStudio() {
               resolutionChoices={resolutionChoices}
               durationForced={durationForced}
               forcedDurationValue={forcedDurationValue}
+              durationForcedByMode={durationForcedByMode}
               costState={costState}
               estimate={estimate}
               estimateErrorMessage={estimateErrorMessage}
               ctaDisabled={ctaDisabled}
               ctaLabel={ctaLabel}
               ctaReason={ctaReason}
-              imageInput={imageInput}
+              firstImageInput={firstImageInput}
+              lastImageInput={lastImageInput}
               onSubmit={submitTask}
             />
           </div>
