@@ -1,3 +1,5 @@
+# DUPLICADO: si tocas un precio o campo de esta tabla, tocalo tambien en
+# backend/app/video/pricing.py y backend/app/video/data/video_pricing.json.
 """Estimación de coste por vídeo.
 
 Tarifas en USD por segundo, por provider/modelo/resolución. A diferencia de
