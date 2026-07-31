@@ -1,9 +1,12 @@
-"""Orquestacion del subsistema de video (F-018): modelos, estimacion, tasks.
+"""Orquestacion del subsistema de video: modelos, estimacion, tasks.
 
-`create_task` sigue el orden fijado en la seccion 1.6 y 4.1 punto 6 del plan:
-validar -> normalizar -> estimar -> guardarrail de coste -> presupuesto diario
--> persistir -> submit. El guardarrail y el presupuesto corren SIEMPRE antes de
-tocar la API del provider y antes de crear la fila.
+Modos soportados: t2v (F-018), i2v (F-020), first_last (F-021). `create_task`
+sigue el orden fijado en la seccion 1.6 y 4.1 punto 6 del plan: validar ->
+normalizar -> estimar -> guardarrail de coste -> presupuesto diario -> resolver
+imagen(es) -> persistir -> submit. El guardarrail y el presupuesto corren
+SIEMPRE antes de tocar la API del provider y antes de crear la fila; la
+resolucion de imagenes (incluida la subida a Cloudinary para piapi) corre
+despues de los guardarrailes, para no gastarla si la generacion se bloquea.
 """
 
 from __future__ import annotations
@@ -226,7 +229,7 @@ def _normalize_or_raise(spec: VideoModelSpec, body: VideoEstimateRequest) -> tup
     try:
         return normalize_params(
             spec, body.duration, body.resolution, body.aspect_ratio, body.audio, body.fps,
-            image_url=None,
+            image_url=None, mode=body.mode,
         )
     except RuntimeError as exc:
         raise VideoError("invalid_resolution", str(exc)) from exc
@@ -293,7 +296,7 @@ def _estimate_cost(provider: str, model_id: str, duration: int, resolution: str,
     return estimate_video_cost(provider, model_id, duration, resolution, audio)
 
 
-_SUPPORTED_MODES = ("t2v", "i2v")
+_SUPPORTED_MODES = ("t2v", "i2v", "first_last")
 
 
 def _require_supported_mode(mode: str) -> None:
@@ -301,7 +304,7 @@ def _require_supported_mode(mode: str) -> None:
         raise VideoError(
             "unsupported_mode",
             f"Mode '{mode}' is not available yet: this feature only supports "
-            "'t2v' and 'i2v' (first_last arrives in F-021).",
+            "'t2v', 'i2v' and 'first_last'.",
         )
 
 
@@ -328,6 +331,11 @@ async def estimate(db: AsyncSession, body: VideoEstimateRequest) -> VideoEstimat
         raise VideoError(
             "unsupported_mode",
             f"{provider_name}/{spec.model_id} does not support image-to-video (i2v).",
+        )
+    if body.mode == "first_last" and not spec.supports_first_last:
+        raise VideoError(
+            "unsupported_mode",
+            f"{provider_name}/{spec.model_id} does not support first+last frame mode.",
         )
     params, notes = _normalize_or_raise(spec, body)
 
@@ -370,21 +378,55 @@ async def estimate(db: AsyncSession, body: VideoEstimateRequest) -> VideoEstimat
 # --------------------------------------------------------------------------- #
 
 
+async def _resolve_and_prepare_image(
+    image_id: str, spec: VideoModelSpec, provider_name: str
+) -> tuple[str, str | None, str]:
+    """Resuelve un image_id subido a (rel_path, public_url_or_None, submit_url).
+
+    `rel_path` es la ruta relativa a `settings.videos_dir` para persistir en
+    la fila (sirve tanto para source_image_path como para last_image_path).
+    `submit_url` es lo que se pasa al adaptador: la ruta local si el provider
+    la acepta (gemini/fal), o una URL publica subida via Cloudinary si no
+    (piapi), en cuyo caso tambien se devuelve en `public_url_or_None`.
+    """
+    local_path = video_upload_service.resolve_image_path(image_id)
+    if local_path is None:
+        raise VideoError("missing_image", f"No uploaded image found for image_id '{image_id}'.")
+    rel_path = local_path.relative_to(settings.videos_dir).as_posix()
+    if spec.accepts_local_image:
+        return rel_path, None, str(local_path)
+    try:
+        public_url = await public_url_service.get_public_url(local_path)
+    except Exception as exc:
+        raise VideoError(
+            "public_url_unavailable", str(exc), {"provider": provider_name}
+        ) from exc
+    return rel_path, public_url, public_url
+
+
 async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
     _require_prompt(body.prompt)
     _require_supported_mode(body.mode)
 
-    if body.last_image_id:
+    if body.mode == "t2v" and (body.image_id or body.last_image_id):
         raise VideoError(
             "unsupported_mode",
-            "last_image_id (first_last mode) is not available yet, it arrives in F-021.",
+            "mode='t2v' does not take image_id or last_image_id; use 'i2v' or "
+            "'first_last' instead.",
         )
-    if body.mode == "i2v" and not body.image_id:
-        raise VideoError("missing_image", "mode='i2v' requires image_id.")
-    if body.mode == "t2v" and body.image_id:
+    if body.mode == "i2v":
+        if body.last_image_id:
+            raise VideoError(
+                "unsupported_mode",
+                "mode='i2v' does not take last_image_id; use 'first_last' for two images.",
+            )
+        if not body.image_id:
+            raise VideoError("missing_image", "mode='i2v' requires image_id.")
+    if body.mode == "first_last" and (not body.image_id or not body.last_image_id):
         raise VideoError(
-            "unsupported_mode",
-            "mode='t2v' does not take image_id; use mode='i2v' instead.",
+            "missing_image",
+            "mode='first_last' requires both image_id (first frame) and "
+            "last_image_id (last frame).",
         )
 
     provider_name, spec = _resolve(body.provider, body.model)
@@ -393,6 +435,11 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
         raise VideoError(
             "unsupported_mode",
             f"{provider_name}/{spec.model_id} does not support image-to-video (i2v).",
+        )
+    if body.mode == "first_last" and not spec.supports_first_last:
+        raise VideoError(
+            "unsupported_mode",
+            f"{provider_name}/{spec.model_id} does not support first+last frame mode.",
         )
 
     params, notes = _normalize_or_raise(spec, body)
@@ -434,30 +481,23 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
             },
         )
 
-    # Resuelve la imagen de origen DESPUES de los guardarrailes (nada de subir a
-    # Cloudinary si la generacion se va a bloquear igualmente), justo antes de
-    # montar la fila. gemini/fal aceptan ruta local (leen bytes / data URI);
-    # piapi exige URL publica, asi que se sube antes via public_url_service.
+    # Resuelve la(s) imagen(es) de origen DESPUES de los guardarrailes (nada de
+    # subir a Cloudinary si la generacion se va a bloquear igualmente), justo
+    # antes de montar la fila. gemini/fal aceptan ruta local (leen bytes / data
+    # URI); piapi exige URL publica, asi que se sube antes via public_url_service.
     source_image_rel_path: str | None = None
     source_image_public_url: str | None = None
     submit_image_url: str | None = None
-    if body.mode == "i2v":
-        local_path = video_upload_service.resolve_image_path(body.image_id)
-        if local_path is None:
-            raise VideoError(
-                "missing_image", f"No uploaded image found for image_id '{body.image_id}'."
-            )
-        source_image_rel_path = local_path.relative_to(settings.videos_dir).as_posix()
-        if spec.accepts_local_image:
-            submit_image_url = str(local_path)
-        else:
-            try:
-                submit_image_url = await public_url_service.get_public_url(local_path)
-            except Exception as exc:
-                raise VideoError(
-                    "public_url_unavailable", str(exc), {"provider": provider_name}
-                ) from exc
-            source_image_public_url = submit_image_url
+    last_image_rel_path: str | None = None
+    submit_last_image_url: str | None = None
+    if body.mode in ("i2v", "first_last"):
+        source_image_rel_path, source_image_public_url, submit_image_url = (
+            await _resolve_and_prepare_image(body.image_id, spec, provider_name)
+        )
+    if body.mode == "first_last":
+        last_image_rel_path, _last_public_url, submit_last_image_url = (
+            await _resolve_and_prepare_image(body.last_image_id, spec, provider_name)
+        )
 
     now = _now()
     task = VideoTask(
@@ -476,6 +516,7 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
         cost_actual=None,
         source_image_path=source_image_rel_path,
         source_image_public_url=source_image_public_url,
+        last_image_path=last_image_rel_path,
         is_mock=(provider_name == "mock"),
         created_at=now,
         updated_at=now,
@@ -485,7 +526,12 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
     await db.refresh(task)
 
     adapter = build_adapter(provider_name)
-    submit_params = {**params, "negative_prompt": body.negative_prompt, "image_url": submit_image_url}
+    submit_params = {
+        **params,
+        "negative_prompt": body.negative_prompt,
+        "image_url": submit_image_url,
+        "last_image_url": submit_last_image_url,
+    }
     try:
         submit_result = await adapter.submit(spec, body.prompt, submit_params)
     except ProviderKeyMissing as exc:
@@ -530,6 +576,9 @@ def _to_task_read(task: VideoTask) -> VideoTaskRead:
     source_image_url = (
         f"/api/video/file/{task.source_image_path}" if task.source_image_path else None
     )
+    last_image_url = (
+        f"/api/video/file/{task.last_image_path}" if task.last_image_path else None
+    )
     return VideoTaskRead(
         task_id=task.task_id,
         mode=task.mode,
@@ -547,7 +596,7 @@ def _to_task_read(task: VideoTask) -> VideoTaskRead:
         video_url=video_url,
         provider_video_url=task.provider_video_url,
         source_image_url=source_image_url,
-        last_image_url=None,
+        last_image_url=last_image_url,
         error=task.error,
         error_code=task.error_code,
         progress=None,
