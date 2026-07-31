@@ -1,5 +1,7 @@
 # DUPLICADO: si tocas un precio o campo de esta tabla, tocalo tambien en
 # image-mcp/image_mcp/video_pricing.py y image-mcp/image_mcp/data/video_pricing.json.
+# OJO: el env var de override DIFIERE entre copias: aqui es VIDEO_PRICING_OVERRIDE_FILE,
+# en image-mcp es IMAGE_MCP_VIDEO_PRICING_FILE (no son el mismo nombre).
 """Estimacion de coste por video.
 
 Portado de image-mcp/image_mcp/video_pricing.py (ver seccion 1.1 de
