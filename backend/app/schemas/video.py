@@ -145,6 +145,11 @@ class VideoUploadResponse(BaseModel):
 
 
 class VideoTaskCreate(VideoEstimateRequest):
+    # A blank prompt in /estimate is fine (cost-only, no submit); a blank prompt
+    # in /tasks would submit a real, billable generation, so it is required here
+    # (min_length rejects "", whitespace-only is rejected in video_service.create_task
+    # with the empty_prompt domain error envelope).
+    prompt: str = Field(..., min_length=1)
     title: str | None = None
 
 

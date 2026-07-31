@@ -307,6 +307,17 @@ def _require_t2v(mode: str) -> None:
         )
 
 
+def _require_prompt(prompt: str) -> None:
+    """Blocks whitespace-only prompts before any cost is incurred.
+
+    VideoTaskCreate.prompt already has min_length=1 (rejects ""), but a
+    whitespace-only string like " " passes that check and would still submit
+    a real, billable generation to the provider.
+    """
+    if not prompt or not prompt.strip():
+        raise VideoError("empty_prompt", "Prompt cannot be empty or whitespace-only.")
+
+
 # --------------------------------------------------------------------------- #
 # 3.2 estimate
 # --------------------------------------------------------------------------- #
@@ -357,6 +368,7 @@ async def estimate(db: AsyncSession, body: VideoEstimateRequest) -> VideoEstimat
 
 
 async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
+    _require_prompt(body.prompt)
     _require_t2v(body.mode)
     if body.image_id or body.last_image_id:
         raise VideoError(

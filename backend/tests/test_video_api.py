@@ -200,6 +200,38 @@ async def test_create_task_unsupported_mode_400(client):
     assert resp.json()["detail"]["code"] == "unsupported_mode"
 
 
+async def test_create_task_prompt_vacio_422(client):
+    resp = await client.post(
+        "/api/video/tasks",
+        json={"mode": "t2v", "provider": "mock", "model": "mock-fast", "prompt": ""},
+    )
+    assert resp.status_code == 422  # pydantic min_length=1, envelope de FastAPI
+
+    listing = await client.get("/api/video/tasks")
+    assert listing.json()["total"] == 0
+
+
+async def test_create_task_prompt_solo_espacios_400_empty_prompt(client):
+    resp = await client.post(
+        "/api/video/tasks",
+        json={"mode": "t2v", "provider": "mock", "model": "mock-fast", "prompt": "   "},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "empty_prompt"
+
+    listing = await client.get("/api/video/tasks")
+    assert listing.json()["total"] == 0
+
+
+async def test_estimate_tolera_prompt_vacio_a_diferencia_de_create_task(client):
+    """VideoEstimateRequest NO exige prompt (el estimate no cuesta dinero)."""
+    resp = await client.post(
+        "/api/video/estimate",
+        json={"mode": "t2v", "provider": "mock", "model": "mock-fast", "prompt": ""},
+    )
+    assert resp.status_code == 200
+
+
 # --------------------------------------------------------------------------- #
 # criterio 6/7 (mock + submit) + criterios generales de creacion de tasks
 # --------------------------------------------------------------------------- #
