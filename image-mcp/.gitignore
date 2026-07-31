@@ -1,0 +1,12 @@
+.venv/
+output/
+.env
+__pycache__/
+*.pyc
+uv.lock
+
+# El .gitignore raíz del repo excluye data/ (data del backend) y .env.*;
+# aquí data/ es la tabla de precios VERSIONADA y .env.example es plantilla.
+!image_mcp/data/
+!image_mcp/data/**
+!.env.example

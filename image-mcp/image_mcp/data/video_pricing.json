@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "updated": "2026-07",
+  "currency": "USD",
+  "unit": "per_second",
+  "source_note": "Precios verificados 2026-07-31 en ai.google.dev/gemini-api/docs/pricing, fal.ai (paginas de modelo) y piapi.ai/docs/seedance-api/seedance-2",
+  "piapi_points_per_usd": 10000000,
+  "providers": {
+    "gemini": {
+      "veo-3.1-lite-generate-preview": { "audio_surcharge": 0.0, "by_resolution": {"720p": 0.05, "1080p": 0.08} },
+      "veo-3.1-fast-generate-preview": { "audio_surcharge": 0.0, "by_resolution": {"720p": 0.10, "1080p": 0.12, "4k": 0.30} },
+      "veo-3.1-generate-preview":      { "audio_surcharge": 0.0, "by_resolution": {"720p": 0.40, "1080p": 0.40, "4k": 0.60} }
+    },
+    "fal": {
+      "fal-ai/ltx-2.3/text-to-video/fast":  { "audio_surcharge": 0.0, "by_resolution": {"1080p": 0.06, "1440p": 0.12, "2160p": 0.24} },
+      "fal-ai/ltx-2.3/image-to-video/fast": { "audio_surcharge": 0.0, "by_resolution": {"1080p": 0.06, "1440p": 0.12, "2160p": 0.24} },
+      "fal-ai/ltx-2/text-to-video/fast":    { "audio_surcharge": 0.0, "by_resolution": {"1080p": 0.04} }
+    },
+    "piapi": {
+      "seedance-2-fast": { "audio_surcharge": 0.0, "by_resolution": {"480p": 0.08, "720p": 0.16} },
+      "seedance-2":      { "audio_surcharge": 0.0, "by_resolution": {"480p": 0.10, "720p": 0.20, "1080p": 0.50} },
+      "seedance-2-mini": { "audio_surcharge": 0.0, "by_resolution": {"480p": 0.07, "720p": 0.14} }
+    }
+  }
+}
