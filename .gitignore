@@ -29,3 +29,5 @@ Thumbs.db
 .claude/
 .cursor/
 .trae/
+.playwright-mcp/
+graphify-out/
