@@ -159,6 +159,56 @@ async def test_submit_con_imagen_local_usa_person_generation_allow_adult(monkeyp
     assert call["image"].mime_type == "image/png"
 
 
+async def test_submit_first_last_incluye_last_frame_en_config(monkeypatch, tmp_path):
+    """F-021 criterio 2: config.last_frame construido con la imagen final."""
+    first_path = tmp_path / "first.png"
+    first_path.write_bytes(b"\x89PNG\r\n\x1a\nfirst-frame-bytes")
+    last_path = tmp_path / "last.png"
+    last_path.write_bytes(b"\x89PNG\r\n\x1a\nlast-frame-bytes")
+
+    operation = types.GenerateVideosOperation(name=OPERATION_NAME, done=False)
+    fake_client = _install_fake_client(monkeypatch, operation=operation)
+
+    adapter = GeminiVeoAdapter()
+    params = {
+        "duration": 8,
+        "resolution": "720p",
+        "aspect_ratio": "16:9",
+        "audio": True,
+        "fps": None,
+        "image_url": str(first_path),
+        "last_image_url": str(last_path),
+    }
+
+    await adapter.submit(SPEC, "a cat riding a bicycle", params)
+
+    call = fake_client.models.calls[0]
+    assert call["image"].image_bytes == first_path.read_bytes()
+    assert call["config"].last_frame.image_bytes == last_path.read_bytes()
+    assert call["config"].last_frame.mime_type == "image/png"
+    assert call["config"].person_generation == "allow_adult"
+
+
+async def test_submit_sin_last_image_url_no_incluye_last_frame(monkeypatch):
+    operation = types.GenerateVideosOperation(name=OPERATION_NAME, done=False)
+    fake_client = _install_fake_client(monkeypatch, operation=operation)
+
+    adapter = GeminiVeoAdapter()
+    params = {
+        "duration": 4,
+        "resolution": "720p",
+        "aspect_ratio": "16:9",
+        "audio": True,
+        "fps": None,
+        "image_url": None,
+    }
+
+    await adapter.submit(SPEC, "prompt", params)
+
+    call = fake_client.models.calls[0]
+    assert call["config"].last_frame is None
+
+
 async def test_submit_sin_api_key_lanza_runtimeerror(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     adapter = GeminiVeoAdapter()
