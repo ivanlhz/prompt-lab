@@ -65,7 +65,8 @@ async def commit_with_lock(db: AsyncSession) -> None:
 
 
 def new_task_id() -> str:
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    # UTC, no hora local: coherente con created_at/updated_at (ver _now()).
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     return f"vid_{timestamp}_{secrets.token_hex(3)}"
 
 
