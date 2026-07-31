@@ -230,6 +230,9 @@ class GeminiVeoAdapter:
             )
 
         dest = _dest_path(task, dest_dir)
+        # El worker pasa DATA_DIR/videos/<task_id>/, que aun no existe en la via
+        # SDK: video.save() no crea directorios (download_to de la via REST si).
+        dest.parent.mkdir(parents=True, exist_ok=True)
         status_via = (task.native or {}).get("status_via", "sdk")
 
         if status_via == "rest":

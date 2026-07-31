@@ -314,6 +314,26 @@ async def test_result_via_sdk_descarga_y_guarda_el_mp4(monkeypatch, tmp_path):
     assert fake_client.files.downloaded == [video]
 
 
+async def test_result_via_sdk_crea_el_directorio_destino_si_no_existe(monkeypatch, tmp_path):
+    """Regresion del smoke real 2026-07-31: el worker pasa videos/<task_id>/ sin crear,
+    y video.save() del SDK no hace mkdir (fallaba con Errno 2 tras pagar el clip)."""
+    video = types.Video(uri="https://files.example/abc:download", mime_type="video/mp4")
+    generated = types.GeneratedVideo(video=video)
+    response = types.GenerateVideosResponse(generated_videos=[generated])
+    operation = types.GenerateVideosOperation(name=OPERATION_NAME, done=True, response=response)
+    _install_fake_client(monkeypatch, operation=operation)
+
+    adapter = GeminiVeoAdapter()
+    task = _make_task(native={"operation_name": OPERATION_NAME, "status_via": "sdk"})
+    dest_dir = tmp_path / "videos" / task.task_id
+    assert not dest_dir.exists()
+
+    result = await adapter.result(task, dest_dir)
+
+    assert result.video_path == dest_dir / f"{task.task_id}.mp4"
+    assert result.video_path.read_bytes() == b"FAKE-MP4-BYTES"
+
+
 async def test_result_via_sdk_usa_filename_de_params(monkeypatch, tmp_path):
     video = types.Video(uri="https://files.example/abc:download", mime_type="video/mp4")
     generated = types.GeneratedVideo(video=video)
