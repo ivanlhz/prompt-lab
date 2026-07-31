@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,8 +13,9 @@ from app.schemas.video import (
     VideoTaskListResponse,
     VideoTaskRead,
     VideoTaskStatusRead,
+    VideoUploadResponse,
 )
-from app.services import video_service
+from app.services import video_service, video_upload_service
 from app.video.errors import VideoError
 
 router = APIRouter(prefix="/api/video", tags=["video"])
@@ -43,6 +44,14 @@ async def get_models():
 async def post_estimate(body: VideoEstimateRequest, db: AsyncSession = Depends(get_db)):
     try:
         return await video_service.estimate(db, body)
+    except VideoError as exc:
+        raise _domain_error(exc)
+
+
+@router.post("/uploads", response_model=VideoUploadResponse, status_code=201)
+async def post_upload(image: UploadFile = File(...)):
+    try:
+        return await video_upload_service.save_upload(image)
     except VideoError as exc:
         raise _domain_error(exc)
 
