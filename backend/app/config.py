@@ -23,9 +23,23 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/lab.db"
     MAX_CONCURRENT_TRIALS: int = 3
 
+    # Video (F-018, ver docs/VIDEO_TEAM_PLAN.md seccion 1)
+    FAL_KEY: str = ""
+    VIDEO_MAX_COST_USD: float = 2.0
+    VIDEO_DAILY_BUDGET_USD: float = 10.0
+    VIDEO_MOCK_ENABLED: bool = False
+    VIDEO_MOCK_FIXTURES_DIR: str = ""
+    VIDEO_POLL_TICK_SECONDS: int = 3
+    VIDEO_MAX_CONCURRENT_POLLS: int = 4
+    VIDEO_TASK_TIMEOUT_MINUTES: int = 180
+
     @property
     def experiments_dir(self) -> Path:
         return self.DATA_DIR / "experiments"
+
+    @property
+    def videos_dir(self) -> Path:
+        return self.DATA_DIR / "videos"
 
     @property
     def pyapi_api_key(self) -> str:
