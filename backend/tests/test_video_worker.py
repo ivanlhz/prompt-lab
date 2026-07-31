@@ -13,7 +13,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
 
 from app.config import settings
 from app.database import async_session
@@ -265,3 +264,51 @@ async def test_poll_once_completa_ciclo_hasta_completed(monkeypatch, mock_fixtur
     await video_worker.poll_once()
     task = await _reload("vid_worker_test_e2e")
     assert task.status == "completed"
+
+
+# --------------------------------------------------------------------------- #
+# regresion: mutacion in-place de task.native (Gemini status_via) persiste
+# --------------------------------------------------------------------------- #
+
+
+async def test_poll_task_persiste_mutacion_in_place_de_native(monkeypatch):
+    """GeminiVeoAdapter.status() muta task.native["status_via"] in-place (no
+    reasigna el dict). Sin flag_modified(task, "native") en video_worker.py,
+    SQLAlchemy no detecta el cambio en el JSON column y el commit no lo
+    persiste: tras recargar la fila, status_via se perderia."""
+    from google.genai import types
+
+    operation_name = "models/veo-3.1-lite-generate-preview/operations/regression"
+    operation = types.GenerateVideosOperation(name=operation_name, done=False)
+
+    class _FakeModels:
+        def generate_videos(self, **kwargs):  # pragma: no cover - no se usa aqui
+            raise AssertionError("submit should not be called by a status poll")
+
+    class _FakeOperations:
+        def get(self, operation, *, config=None):
+            return operation
+
+    class _FakeGenaiClient:
+        def __init__(self, *args, **kwargs):
+            self.models = _FakeModels()
+            self.operations = _FakeOperations()
+
+    monkeypatch.setattr("google.genai.Client", lambda *a, **k: _FakeGenaiClient())
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-gemini-key")
+
+    submitted_at = datetime.now(timezone.utc)
+    await _insert_task(
+        task_id="vid_worker_test_native_mutation",
+        provider="gemini",
+        model="veo-3.1-lite-generate-preview",
+        status="queued",
+        native={"operation_name": operation_name},
+        submitted_at=submitted_at,
+        poll_count=0,
+    )
+
+    await video_worker._poll_task("vid_worker_test_native_mutation")
+
+    task = await _reload("vid_worker_test_native_mutation")
+    assert task.native.get("status_via") == "sdk"

@@ -21,6 +21,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.config import settings
 from app.database import async_session
@@ -120,6 +121,11 @@ async def _poll_task(task_id: str) -> None:
             try:
                 status = await adapter.status(task)
             except Exception as exc:  # noqa: BLE001 - transient provider/network error
+                # flag_modified: algunos adaptadores (Gemini) mutan task.native
+                # in-place antes de poder lanzar (p.ej. status_via); sin esto
+                # SQLAlchemy no detecta el cambio en un dict JSON mutado in-place
+                # (una reasignacion `x = x` no lo marca dirty al ser el mismo objeto).
+                flag_modified(task, "native")
                 task.poll_count += 1
                 task.updated_at = _now()
                 elapsed = (_now() - submitted_at).total_seconds() if submitted_at else 0.0
@@ -128,8 +134,8 @@ async def _poll_task(task_id: str) -> None:
                 logger.warning("video_worker: status poll failed for %s: %s", task_id, exc)
                 return
 
+            flag_modified(task, "native")  # ver comentario arriba
             task.poll_count += 1
-            task.native = task.native  # adapters (Gemini) pueden mutarlo in-place
             task.updated_at = _now()
             elapsed = (_now() - submitted_at).total_seconds() if submitted_at else 0.0
             task.next_poll_at = _now() + timedelta(seconds=_next_backoff_seconds(elapsed))
