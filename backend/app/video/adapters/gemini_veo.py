@@ -25,6 +25,7 @@ from typing import Any
 
 from app.config import settings
 from app.video.adapters._http import download_to, http_client
+from app.video.errors import ProviderKeyMissing
 from app.video.pricing import estimate_video_cost
 from app.video.providers import (
     ResultPayload,
@@ -57,7 +58,7 @@ async def _load_image_bytes(image_url: str) -> tuple[bytes, str]:
         path = Path(image_url)
         if not path.is_file():
             raise RuntimeError(
-                f"No se encontro la imagen local '{image_url}' para image_to_video."
+                f"Local image '{image_url}' was not found for image-to-video."
             )
         data = path.read_bytes()
         mime_type = mimetypes.guess_type(path.name)[0] or "image/png"
@@ -84,7 +85,7 @@ def _map_operation_state(
         return ("queued" if poll_count == 0 else "running"), None
     if error:
         message = error.get("message") if isinstance(error, dict) else str(error)
-        return "failed", message or "La operacion de Gemini fallo sin mensaje de error."
+        return "failed", message or "The Gemini operation failed with no error message."
     return "completed", None
 
 
@@ -105,7 +106,7 @@ class GeminiVeoAdapter:
 
     def _build_client(self):
         if not settings.GEMINI_API_KEY:
-            raise RuntimeError("GEMINI_API_KEY no esta configurada")
+            raise ProviderKeyMissing("GEMINI_API_KEY is not configured")
 
         from google import genai
         from google.genai import types
@@ -123,7 +124,7 @@ class GeminiVeoAdapter:
         self, spec: VideoModelSpec, prompt: str, params: dict[str, Any]
     ) -> SubmitResult:
         if not settings.GEMINI_API_KEY:
-            raise RuntimeError("GEMINI_API_KEY no esta configurada")
+            raise ProviderKeyMissing("GEMINI_API_KEY is not configured")
 
         from google.genai import types
 
@@ -194,12 +195,12 @@ class GeminiVeoAdapter:
 
     async def status(self, task: Any) -> StatusResult:
         if not settings.GEMINI_API_KEY:
-            raise RuntimeError("GEMINI_API_KEY no esta configurada")
+            raise ProviderKeyMissing("GEMINI_API_KEY is not configured")
 
         operation_name = (task.native or {}).get("operation_name")
         if not operation_name:
             raise RuntimeError(
-                f"El task '{task.task_id}' no tiene operation_name de Gemini registrado."
+                f"Task '{task.task_id}' has no Gemini operation_name recorded."
             )
 
         try:
@@ -221,12 +222,12 @@ class GeminiVeoAdapter:
 
     async def result(self, task: Any, dest_dir: Path) -> ResultPayload:
         if not settings.GEMINI_API_KEY:
-            raise RuntimeError("GEMINI_API_KEY no esta configurada")
+            raise ProviderKeyMissing("GEMINI_API_KEY is not configured")
 
         operation_name = (task.native or {}).get("operation_name")
         if not operation_name:
             raise RuntimeError(
-                f"El task '{task.task_id}' no tiene operation_name de Gemini registrado."
+                f"Task '{task.task_id}' has no Gemini operation_name recorded."
             )
 
         dest = _dest_path(task, dest_dir)
@@ -241,11 +242,11 @@ class GeminiVeoAdapter:
             )
             if not samples:
                 raise RuntimeError(
-                    "La respuesta REST de Gemini no incluye videos generados."
+                    "The Gemini REST response does not include any generated videos."
                 )
             video_uri = samples[0].get("video", {}).get("uri")
             if not video_uri:
-                raise RuntimeError("La respuesta REST de Gemini no incluye la URI del video.")
+                raise RuntimeError("The Gemini REST response does not include the video URI.")
 
             await download_to(
                 f"{video_uri}?alt=media",
@@ -263,7 +264,7 @@ class GeminiVeoAdapter:
             operation = client.operations.get(operation)
             response = operation.response
             if not response or not response.generated_videos:
-                raise RuntimeError("La operacion de Gemini no devolvio videos generados.")
+                raise RuntimeError("The Gemini operation did not return any generated videos.")
             video = response.generated_videos[0].video
             client.files.download(file=video)
             video.save(str(dest))
