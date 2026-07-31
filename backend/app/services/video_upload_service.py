@@ -117,9 +117,10 @@ def resolve_image_path(image_id: str) -> Path | None:
     matches = sorted(uploads_dir.glob(f"{image_id}.*"))
     for match in matches:
         # Cinturon y tirantes: el regex de arriba ya deberia bastar (no admite
-        # "/", "\" ni ".."), pero una comprobacion de path resuelto barata no
-        # tiene coste y cubre cualquier via de escape que el regex no haya
-        # previsto.
+        # "/", "\" ni ".."). Esta capa cubre ademas symlinks y junctions
+        # plantados DENTRO de uploads/ con nombre valido (resolve() los sigue).
+        # Los hardlinks NO son detectables por ruta: son otra entrada de
+        # directorio al mismo fichero, sin origen que resolver.
         if match.resolve().is_relative_to(resolved_uploads_dir):
             return match
     return None
