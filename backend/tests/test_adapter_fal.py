@@ -119,6 +119,85 @@ async def test_submit_i2v_usa_el_endpoint_distinto_de_i2v_model_id():
 
 
 @respx.mock
+async def test_submit_first_last_incluye_end_image_url_en_el_endpoint_i2v():
+    """F-021 criterio 3: end_image_url junto a image_url, contra el endpoint i2v."""
+    route_i2v = respx.post("https://queue.fal.run/fal-ai/ltx-2.3/image-to-video/fast").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "request_id": "req-first-last-1",
+                "status_url": "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-first-last-1/status",
+                "response_url": "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-first-last-1",
+            },
+        )
+    )
+
+    params = dict(_T2V_PARAMS)
+    params["image_url"] = "https://example.com/first.png"
+    params["last_image_url"] = "https://example.com/last.png"
+
+    adapter = FalAdapter()
+    await adapter.submit(LTX_23_FAST, "a cat riding a bicycle", params)
+
+    assert route_i2v.called
+    sent = json.loads(route_i2v.calls.last.request.content)
+    assert sent["image_url"] == "https://example.com/first.png"
+    assert sent["end_image_url"] == "https://example.com/last.png"
+
+
+@respx.mock
+async def test_submit_first_last_con_rutas_locales_convierte_ambas_a_data_uri(tmp_path):
+    first_path = tmp_path / "first.png"
+    first_path.write_bytes(b"\x89PNG\r\n\x1a\nfirst-frame")
+    last_path = tmp_path / "last.png"
+    last_path.write_bytes(b"\x89PNG\r\n\x1a\nlast-frame")
+
+    route_i2v = respx.post("https://queue.fal.run/fal-ai/ltx-2.3/image-to-video/fast").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "request_id": "req-first-last-local",
+                "status_url": "https://queue.fal.run/x/status",
+                "response_url": "https://queue.fal.run/x",
+            },
+        )
+    )
+
+    params = dict(_T2V_PARAMS)
+    params["image_url"] = str(first_path)
+    params["last_image_url"] = str(last_path)
+
+    adapter = FalAdapter()
+    await adapter.submit(LTX_23_FAST, "a cat riding a bicycle", params)
+
+    assert route_i2v.called
+    sent = json.loads(route_i2v.calls.last.request.content)
+    assert sent["image_url"].startswith("data:image/png;base64,")
+    assert sent["end_image_url"].startswith("data:image/png;base64,")
+    assert sent["image_url"] != sent["end_image_url"]
+
+
+@respx.mock
+async def test_submit_sin_last_image_url_no_incluye_end_image_url():
+    route = respx.post("https://queue.fal.run/fal-ai/ltx-2.3/text-to-video/fast").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "request_id": "req-no-last",
+                "status_url": "https://queue.fal.run/x/status",
+                "response_url": "https://queue.fal.run/x",
+            },
+        )
+    )
+
+    adapter = FalAdapter()
+    await adapter.submit(LTX_23_FAST, "a cat riding a bicycle", dict(_T2V_PARAMS))
+
+    sent = json.loads(route.calls.last.request.content)
+    assert "end_image_url" not in sent
+
+
+@respx.mock
 async def test_submit_incluye_fps_solo_si_no_es_none():
     route = respx.post("https://queue.fal.run/fal-ai/ltx-2.3/text-to-video/fast").mock(
         return_value=httpx.Response(

@@ -123,11 +123,20 @@ async def test_estimate_invalid_resolution_400(client):
     assert resp.json()["detail"]["code"] == "invalid_resolution"
 
 
-async def test_estimate_unsupported_mode_400(client):
-    # first_last no llega hasta F-021; i2v ya es valido desde F-020.
+async def test_estimate_first_last_con_veo_lite_400_unsupported_mode(client):
+    # F-021 criterio 1: veo-3.1-lite declara supports_first_last=false.
     resp = await client.post(
         "/api/video/estimate",
         json={"mode": "first_last", "provider": "gemini", "model": "veo-3.1-lite-generate-preview"},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "unsupported_mode"
+
+
+async def test_estimate_mode_desconocido_400_unsupported_mode(client):
+    resp = await client.post(
+        "/api/video/estimate",
+        json={"mode": "omni_reference", "provider": "gemini", "model": "veo-3.1-lite-generate-preview"},
     )
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "unsupported_mode"
@@ -202,10 +211,11 @@ async def test_create_task_daily_budget_exceeded_no_llama_api_ni_crea_fila(clien
 
 
 async def test_create_task_unsupported_mode_400(client):
-    # first_last no llega hasta F-021; i2v ya es valido desde F-020.
+    # t2v/i2v/first_last son los unicos modos reales; cualquier otra cadena
+    # se rechaza sin llegar a resolver provider/modelo.
     resp = await client.post(
         "/api/video/tasks",
-        json={"mode": "first_last", "provider": "mock", "model": "mock-fast", "prompt": "a cat"},
+        json={"mode": "omni_reference", "provider": "mock", "model": "mock-fast", "prompt": "a cat"},
     )
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "unsupported_mode"

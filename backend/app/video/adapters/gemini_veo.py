@@ -134,8 +134,20 @@ class GeminiVeoAdapter:
             image_bytes, mime_type = await _load_image_bytes(image_url)
             image = types.Image(image_bytes=image_bytes, mime_type=mime_type)
 
-        # i2v exige restringir la generacion de personas; sin imagen se permite todo.
-        person_generation = "allow_adult" if image is not None else "allow_all"
+        # first_last (F-021): imagen final opcional, solo veo-3.1-fast/standard
+        # la soportan (spec.supports_first_last); video_service.py ya lo valida
+        # antes de llegar aqui.
+        last_image_url = params.get("last_image_url")
+        last_frame = None
+        if last_image_url:
+            last_image_bytes, last_mime_type = await _load_image_bytes(last_image_url)
+            last_frame = types.Image(image_bytes=last_image_bytes, mime_type=last_mime_type)
+
+        # i2v/first_last exigen restringir la generacion de personas; sin
+        # imagen se permite todo.
+        person_generation = (
+            "allow_adult" if (image is not None or last_frame is not None) else "allow_all"
+        )
 
         # `generate_audio` NO se envia: la Gemini Developer API (modo api_key) lo
         # rechaza con ValueError (solo existe en modo Enterprise); en Veo 3.1 el
@@ -147,6 +159,7 @@ class GeminiVeoAdapter:
             negative_prompt=params.get("negative_prompt"),
             number_of_videos=1,
             person_generation=person_generation,
+            last_frame=last_frame,
         )
 
         client = self._build_client()

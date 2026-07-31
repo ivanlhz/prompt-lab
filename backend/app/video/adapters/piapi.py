@@ -16,8 +16,9 @@ Seedance 2 (piapi.ai/docs/seedance-api/seedance-2) solo admite
 `input.mode` en {"text_to_video", "first_last_frames", "omni_reference"}; NO
 existe un modo "image_to_video" a secas. El adaptador portado de image-mcp
 nunca enviaba `mode`. Ahora se envia siempre: "text_to_video" sin imagen,
-"first_last_frames" con `image_urls` de 1 elemento en i2v (2 elementos para
-first+last llegara en F-021).
+"first_last_frames" con `image_urls` de 1 elemento en i2v y de 2 elementos
+(orden [primera, ultima]) en first_last (F-021, mismo precio que t2v segun
+la doc de PiAPI).
 
 Toda cadena de aqui que pueda llegar a la UI via task.error va en ingles (ver
 docstring de app/video/providers.py).
@@ -155,13 +156,15 @@ class PiapiAdapter:
             )
 
         image_url = params.get("image_url")
-        if image_url and _is_local_path(image_url):
-            raise RuntimeError(
-                "PiAPI requires a public URL in image_url to animate an image "
-                "(i2v); local paths are not supported. Use the 'gemini' or 'fal' "
-                "provider to start from a local image, or configure Cloudinary "
-                "to host it publicly."
-            )
+        last_image_url = params.get("last_image_url")
+        for url in (image_url, last_image_url):
+            if url and _is_local_path(url):
+                raise RuntimeError(
+                    "PiAPI requires a public URL in image_url to animate an image "
+                    "(i2v/first_last); local paths are not supported. Use the "
+                    "'gemini' or 'fal' provider to start from a local image, or "
+                    "configure Cloudinary to host it publicly."
+                )
 
         input_payload: dict[str, Any] = {
             "prompt": prompt,
@@ -171,8 +174,12 @@ class PiapiAdapter:
             "audio": params["audio"],
         }
         # input.mode es obligatorio (ver docstring del modulo): "first_last_frames"
-        # con 1 elemento en image_urls cubre i2v; sin imagen es "text_to_video".
-        if image_url:
+        # con 1 elemento en image_urls cubre i2v, con 2 ([primera, ultima]) cubre
+        # first_last; sin imagen es "text_to_video".
+        if image_url and last_image_url:
+            input_payload["mode"] = "first_last_frames"
+            input_payload["image_urls"] = [image_url, last_image_url]
+        elif image_url:
             input_payload["mode"] = "first_last_frames"
             input_payload["image_urls"] = [image_url]
         else:

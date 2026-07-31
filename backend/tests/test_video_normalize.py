@@ -18,6 +18,7 @@ from app.video.providers import (
 )
 
 VEO_LITE = VIDEO_MODELS["gemini"]["veo-3.1-lite-generate-preview"]
+VEO_FAST = VIDEO_MODELS["gemini"]["veo-3.1-fast-generate-preview"]
 LTX_23_FAST = VIDEO_MODELS["fal"]["fal-ai/ltx-2.3/text-to-video/fast"]
 SEEDANCE_FAST = VIDEO_MODELS["piapi"]["seedance-2-fast"]
 
@@ -212,3 +213,68 @@ def test_image_url_local_en_gemini_se_acepta():
         fps=None, image_url="C:/tmp/foto.png",
     )
     assert params["image_url"] == "C:/tmp/foto.png"
+
+
+# --------------------------------------------------------------------------- #
+# normalize_params: first_last fuerza duration=8 en Veo fast/standard (regla 4b)
+# --------------------------------------------------------------------------- #
+
+
+def test_first_last_en_veo_fast_fuerza_duracion_a_8_con_nota_en_ingles():
+    params, notes = normalize_params(
+        VEO_FAST, duration=4, resolution="720p", aspect_ratio=None, audio=None,
+        fps=None, image_url=None, mode="first_last",
+    )
+    assert params["duration"] == 8
+    assert any("first_last" in n and "8s" in n for n in notes)
+    assert any(n.startswith("first_last mode on") for n in notes)
+
+
+def test_first_last_en_veo_fast_ya_en_8_no_anota():
+    params, notes = normalize_params(
+        VEO_FAST, duration=8, resolution="720p", aspect_ratio=None, audio=None,
+        fps=None, image_url=None, mode="first_last",
+    )
+    assert params["duration"] == 8
+    assert notes == []
+
+
+def test_t2v_en_veo_fast_no_fuerza_duracion_a_8():
+    """El forzado de 4b solo aplica en modo first_last, no en t2v/i2v."""
+    params, notes = normalize_params(
+        VEO_FAST, duration=4, resolution="720p", aspect_ratio=None, audio=None,
+        fps=None, image_url=None, mode="t2v",
+    )
+    assert params["duration"] == 4
+    assert notes == []
+
+
+def test_first_last_en_fal_no_fuerza_duracion():
+    """fal/piapi cobran first_last al mismo precio que t2v, sin forzar duracion
+    (first_last_forces_duration=None en su spec)."""
+    params, notes = normalize_params(
+        LTX_23_FAST, duration=6, resolution="1080p", aspect_ratio=None, audio=None,
+        fps=None, image_url=None, mode="first_last",
+    )
+    assert params["duration"] == 6
+    assert notes == []
+
+
+def test_veo_lite_y_ltx2_deprecado_no_soportan_first_last():
+    ltx2 = VIDEO_MODELS["fal"]["fal-ai/ltx-2/text-to-video/fast"]
+    assert VEO_LITE.supports_first_last is False
+    assert ltx2.supports_first_last is False
+
+
+def test_veo_fast_standard_ltx23_y_seedance_soportan_first_last():
+    veo_standard = VIDEO_MODELS["gemini"]["veo-3.1-generate-preview"]
+    assert VEO_FAST.supports_first_last is True
+    assert VEO_FAST.first_last_forces_duration == 8
+    assert veo_standard.supports_first_last is True
+    assert veo_standard.first_last_forces_duration == 8
+    assert LTX_23_FAST.supports_first_last is True
+    assert LTX_23_FAST.first_last_forces_duration is None
+    for model_id in ("seedance-2-fast", "seedance-2", "seedance-2-mini"):
+        spec = VIDEO_MODELS["piapi"][model_id]
+        assert spec.supports_first_last is True
+        assert spec.first_last_forces_duration is None

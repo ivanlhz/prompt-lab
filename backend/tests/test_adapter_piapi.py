@@ -120,6 +120,44 @@ async def test_submit_i2v_incluye_mode_first_last_frames_y_1_image_url():
 
 
 @respx.mock
+async def test_submit_first_last_incluye_mode_y_2_image_urls_en_orden():
+    """F-021 criterio 4: mode='first_last_frames' con image_urls de EXACTAMENTE
+    2 elementos, en orden [primera, ultima]. Verificado sobre el JSON literal."""
+    respx.post(BASE_URL).mock(
+        return_value=httpx.Response(200, json={"data": {"task_id": "piapi_task_999"}})
+    )
+
+    adapter = PiapiAdapter()
+    params = _make_params(
+        image_url="https://example.com/first.png",
+        last_image_url="https://example.com/last.png",
+    )
+    await adapter.submit(SEEDANCE_FAST, "prompt", params)
+
+    body = json.loads(respx.calls.last.request.content)
+    assert body["input"]["mode"] == "first_last_frames"
+    assert body["input"]["image_urls"] == [
+        "https://example.com/first.png",
+        "https://example.com/last.png",
+    ]
+    assert len(body["input"]["image_urls"]) == 2
+
+
+@respx.mock
+async def test_submit_first_last_ruta_local_en_last_image_url_se_rechaza():
+    adapter = PiapiAdapter()
+    params = _make_params(
+        image_url="https://example.com/first.png",
+        last_image_url="C:/tmp/last.png",
+    )
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await adapter.submit(SEEDANCE_FAST, "prompt", params)
+
+    assert "public" in str(exc_info.value).lower()
+
+
+@respx.mock
 async def test_submit_ruta_local_se_rechaza_sin_llamar_a_la_api():
     # Sin registrar ninguna ruta respx: si el adaptador llegase a llamar a la
     # API, respx lanzaria un error de "no mocked route" y el test fallaria.

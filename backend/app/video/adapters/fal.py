@@ -104,6 +104,15 @@ class FalAdapter:
                 image_url = _local_image_to_data_uri(image_url)
             body["image_url"] = image_url
 
+        # first_last (F-021): end_image_url junto a image_url en el mismo
+        # endpoint i2v (fal: "generates a transition video between start and
+        # end frames"). Igual que image_url, data URI si la ruta es local.
+        last_image_url = params.get("last_image_url")
+        if last_image_url:
+            if _is_local_path(last_image_url):
+                last_image_url = _local_image_to_data_uri(last_image_url)
+            body["end_image_url"] = last_image_url
+
         async with http_client() as client:
             response = await client.post(
                 f"{_QUEUE_BASE_URL}/{model_id}",
