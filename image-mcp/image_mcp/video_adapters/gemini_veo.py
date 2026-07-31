@@ -131,6 +131,9 @@ class GeminiVeoAdapter:
         # i2v exige restringir la generacion de personas; sin imagen se permite todo.
         person_generation = "allow_adult" if image is not None else "allow_all"
 
+        # `generate_audio` NO se envia: la Gemini Developer API (modo api_key) lo
+        # rechaza con ValueError (solo existe en modo Enterprise); en Veo 3.1 el
+        # audio va siempre incluido y la normalizacion ya fuerza audio=True.
         generate_config = types.GenerateVideosConfig(
             aspect_ratio=params.get("aspect_ratio"),
             resolution=params.get("resolution"),
@@ -138,7 +141,6 @@ class GeminiVeoAdapter:
             negative_prompt=params.get("negative_prompt"),
             number_of_videos=1,
             person_generation=person_generation,
-            generate_audio=params.get("audio"),
         )
 
         client = self._build_client()
