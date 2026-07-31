@@ -123,12 +123,17 @@ export function useVideoStudio() {
 
   const applyStatusUpdate = useCallback(
     (taskId: string, status: VideoTaskStatusRead) => {
+      // La deteccion de la transicion terminal se hace ANTES de setTasks, contra
+      // tasksRef (el ultimo estado confirmado), no dentro del updater: un updater
+      // de React debe ser puro y StrictMode lo invoca dos veces en desarrollo,
+      // lo que duplicaria el anuncio de aria-live si announceTerminal viviera ahi.
+      const previousTask = tasksRef.current.find((t) => t.task_id === taskId);
+      if (previousTask && !isTerminal(previousTask.status) && isTerminal(status.status)) {
+        announceTerminal(previousTask, status.status);
+      }
       setTasks((prev) =>
         prev.map((t) => {
           if (t.task_id !== taskId) return t;
-          if (!isTerminal(t.status) && isTerminal(status.status)) {
-            announceTerminal(t, status.status);
-          }
           return {
             ...t,
             status: status.status,
@@ -490,6 +495,7 @@ export function useVideoStudio() {
     (provider != null && !provider.key_configured) ||
     Boolean(estimate?.cost_guard.would_block) ||
     Boolean(estimate?.budget.would_exceed) ||
+    estimateStatus === "loading" ||
     submitStatus === "submitting";
 
   const ctaLabel = submitStatus === "submitting" ? "Submitting..." : "Generate video";
@@ -524,10 +530,15 @@ export function useVideoStudio() {
 
   const deleteTask = useCallback(
     async (taskId: string) => {
-      await videoClient.deleteVideoTask(taskId);
-      clearPollFor(taskId);
-      setTasks((prev) => prev.filter((t) => t.task_id !== taskId));
-      setTasksTotal((prev) => Math.max(0, prev - 1));
+      try {
+        await videoClient.deleteVideoTask(taskId);
+        clearPollFor(taskId);
+        setTasks((prev) => prev.filter((t) => t.task_id !== taskId));
+        setTasksTotal((prev) => Math.max(0, prev - 1));
+      } catch {
+        // Igual que cancelTask: el fallo se puede reintentar desde la propia
+        // tarjeta (la task se conserva en la lista); no hay promesa sin gestionar.
+      }
     },
     [clearPollFor]
   );

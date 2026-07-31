@@ -16,6 +16,7 @@ const STATIC_MESSAGES: Record<string, string> = {
     "This model does not support that duration. Pick one of the listed options.",
   unsupported_mode: "This model cannot do that. Choose a different model or a different mode.",
   missing_image: "This mode needs a source image. Add one before generating.",
+  empty_prompt: "Write a prompt to generate a video.",
   provider_key_missing: "No API key for this provider. Add it in Settings and try again.",
   no_pricing:
     "No published rate for this resolution, so the cost cannot be checked against your limit. Remove the cost ceiling to run anyway.",
