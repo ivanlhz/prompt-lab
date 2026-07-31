@@ -124,9 +124,10 @@ async def test_estimate_invalid_resolution_400(client):
 
 
 async def test_estimate_unsupported_mode_400(client):
+    # first_last no llega hasta F-021; i2v ya es valido desde F-020.
     resp = await client.post(
         "/api/video/estimate",
-        json={"mode": "i2v", "provider": "gemini", "model": "veo-3.1-lite-generate-preview"},
+        json={"mode": "first_last", "provider": "gemini", "model": "veo-3.1-lite-generate-preview"},
     )
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "unsupported_mode"
@@ -201,9 +202,10 @@ async def test_create_task_daily_budget_exceeded_no_llama_api_ni_crea_fila(clien
 
 
 async def test_create_task_unsupported_mode_400(client):
+    # first_last no llega hasta F-021; i2v ya es valido desde F-020.
     resp = await client.post(
         "/api/video/tasks",
-        json={"mode": "i2v", "provider": "mock", "model": "mock-fast", "prompt": "a cat"},
+        json={"mode": "first_last", "provider": "mock", "model": "mock-fast", "prompt": "a cat"},
     )
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "unsupported_mode"
