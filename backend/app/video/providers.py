@@ -44,9 +44,10 @@ class VideoModelSpec:
     default_audio: bool
     supports_t2v: bool
     supports_i2v: bool
-    # supports_first_last / first_last_forces_duration: siempre False/None en
-    # F-018 (el modo first_last llega en F-021, seccion 4.1 punto 18 del plan).
     supports_first_last: bool
+    # first_last_forces_duration: 8 en veo-3.1-fast/standard (Veo exige
+    # duration=8 en modo first_last); None en el resto (fal y piapi cobran
+    # first_last al mismo precio que t2v, sin forzar duracion).
     first_last_forces_duration: int | None
     i2v_model_id: str | None  # fal usa endpoint distinto; None = mismo endpoint
     accepts_local_image: bool
@@ -95,10 +96,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=True,
-            typical_wait="segundos a pocos minutos",
+            typical_wait="seconds to a few minutes",
             notes=(
-                "Modelo mas barato de la familia Veo 3.1, recomendado para borradores. "
-                "i2v requiere person_generation='allow_adult'."
+                "Cheapest model in the Veo 3.1 family, recommended for drafts. "
+                "i2v requires person_generation='allow_adult'. Does not support "
+                "first+last frame (only the fast and standard Veo 3.1 models do)."
             ),
             deprecated_on=None,
         ),
@@ -117,8 +119,8 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
-            first_last_forces_duration=None,
+            supports_first_last=True,
+            first_last_forces_duration=8,
             i2v_model_id=None,
             accepts_local_image=True,
             forces_max_duration_at=("1080p", "4k"),
@@ -126,10 +128,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=True,
-            typical_wait="segundos a pocos minutos",
+            typical_wait="seconds to a few minutes",
             notes=(
-                "Equilibrio entre coste y calidad dentro de la familia Veo 3.1. "
-                "i2v requiere person_generation='allow_adult'."
+                "Balance of cost and quality within the Veo 3.1 family. "
+                "i2v requires person_generation='allow_adult'. first+last frame "
+                "forces duration=8s."
             ),
             deprecated_on=None,
         ),
@@ -148,8 +151,8 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
-            first_last_forces_duration=None,
+            supports_first_last=True,
+            first_last_forces_duration=8,
             i2v_model_id=None,
             accepts_local_image=True,
             forces_max_duration_at=("1080p", "4k"),
@@ -157,10 +160,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=True,
-            typical_wait="minutos",
+            typical_wait="minutes",
             notes=(
-                "Modelo Veo 3.1 de mayor calidad, el mas caro de la familia. "
-                "i2v requiere person_generation='allow_adult'."
+                "Highest-quality model in the Veo 3.1 family, the most expensive. "
+                "i2v requires person_generation='allow_adult'. first+last frame "
+                "forces duration=8s."
             ),
             deprecated_on=None,
         ),
@@ -181,7 +185,7 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
+            supports_first_last=True,
             first_last_forces_duration=None,
             i2v_model_id="fal-ai/ltx-2.3/image-to-video/fast",
             accepts_local_image=True,
@@ -190,17 +194,18 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=_FAL_FPS_OPTIONS,
             default_fps=None,
             supports_negative_prompt=False,
-            typical_wait="segundos a minutos",
+            typical_wait="seconds to minutes",
             notes=(
-                "Sucesor de LTX-2. Duraciones superiores a 10s fuerzan fps=25 y "
-                "resolution='1080p'."
+                "Successor to LTX-2. Durations over 10s force fps=25 and "
+                "resolution='1080p'. first+last frame uses end_image_url on the "
+                "i2v endpoint."
             ),
             deprecated_on=None,
         ),
         "fal-ai/ltx-2/text-to-video/fast": VideoModelSpec(
             provider="fal",
             model_id="fal-ai/ltx-2/text-to-video/fast",
-            label="LTX-2 Fast (texto a video, deprecado)",
+            label="LTX-2 Fast (text to video, deprecated)",
             durations=(6, 8, 10, 12, 14, 16, 18, 20),
             duration_range=None,
             resolutions=("1080p",),
@@ -221,8 +226,8 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=_FAL_FPS_OPTIONS,
             default_fps=None,
             supports_negative_prompt=False,
-            typical_wait="segundos a minutos",
-            notes="Deprecado el 2026-08-15 en favor de LTX-2.3, usar solo por compatibilidad.",
+            typical_wait="seconds to minutes",
+            notes="Deprecated on 2026-08-15 in favor of LTX-2.3, use only for compatibility.",
             deprecated_on="2026-08-15",
         ),
     },
@@ -242,7 +247,7 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
+            supports_first_last=True,
             first_last_forces_duration=None,
             i2v_model_id=None,
             accepts_local_image=False,
@@ -251,10 +256,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=False,
-            typical_wait="minutos (hasta horas entre 09:00 y 15:00 GMT)",
+            typical_wait="minutes (up to hours between 09:00 and 15:00 GMT)",
             notes=(
-                "Modelo mas barato de PiAPI, default 480p. Para render final pide "
-                "resolution='720p' explicito. i2v solo admite imagen por URL publica."
+                "Cheapest PiAPI model, default 480p. For a final render request "
+                "resolution='720p' explicitly. i2v and first+last only accept a "
+                "public image URL."
             ),
             deprecated_on=None,
         ),
@@ -273,7 +279,7 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
+            supports_first_last=True,
             first_last_forces_duration=None,
             i2v_model_id=None,
             accepts_local_image=False,
@@ -282,8 +288,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=False,
-            typical_wait="minutos (hasta horas entre 09:00 y 15:00 GMT)",
-            notes="Calidad superior a Fast, unico modelo PiAPI con 1080p. i2v solo por URL publica.",
+            typical_wait="minutes (up to hours between 09:00 and 15:00 GMT)",
+            notes=(
+                "Higher quality than Fast, the only PiAPI model with 1080p. i2v "
+                "and first+last only accept a public image URL."
+            ),
             deprecated_on=None,
         ),
         "seedance-2-mini": VideoModelSpec(
@@ -301,7 +310,7 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             default_audio=True,
             supports_t2v=True,
             supports_i2v=True,
-            supports_first_last=False,
+            supports_first_last=True,
             first_last_forces_duration=None,
             i2v_model_id=None,
             accepts_local_image=False,
@@ -310,8 +319,11 @@ VIDEO_MODELS: dict[str, dict[str, VideoModelSpec]] = {
             fps_options=(),
             default_fps=None,
             supports_negative_prompt=False,
-            typical_wait="minutos (hasta horas entre 09:00 y 15:00 GMT)",
-            notes="Variante mas economica de Seedance 2 (sin modo fast). i2v solo por URL publica.",
+            typical_wait="minutes (up to hours between 09:00 and 15:00 GMT)",
+            notes=(
+                "Cheaper variant of Seedance 2 (no fast mode). i2v and "
+                "first+last only accept a public image URL."
+            ),
             deprecated_on=None,
         ),
     },
@@ -323,14 +335,14 @@ VIDEO_PROVIDERS: dict[str, dict[str, Any]] = {
         "default_model": "veo-3.1-lite-generate-preview",
         "key_env": "GEMINI_API_KEY",
         "models": list(VIDEO_MODELS["gemini"]),
-        "notes": "Veo 3.1 via Gemini API. Retencion de video estimada en 2 dias.",
+        "notes": "Veo 3.1 via the Gemini API. Estimated video retention: 2 days.",
     },
     "fal": {
         "label": "fal.ai (LTX)",
         "default_model": "fal-ai/ltx-2.3/text-to-video/fast",
         "key_env": "FAL_KEY",
         "models": list(VIDEO_MODELS["fal"]),
-        "notes": "LTX via cola REST de fal.ai. Retencion de video estimada en 7 dias o mas.",
+        "notes": "LTX via fal.ai's REST queue. Estimated video retention: 7 days or more.",
     },
     "piapi": {
         "label": "PiAPI (Seedance)",
@@ -338,9 +350,9 @@ VIDEO_PROVIDERS: dict[str, dict[str, Any]] = {
         "key_env": "PIAPI_KEY",
         "models": list(VIDEO_MODELS["piapi"]),
         "notes": (
-            "Seedance 2 via PiAPI. PIAPI_KEY cae de vuelta a PYAPI_API_KEY si no esta "
-            "definida (compatibilidad con backend/.env). Retencion no documentada, "
-            "asumida en 3 dias."
+            "Seedance 2 via PiAPI. PIAPI_KEY falls back to PYAPI_API_KEY if not "
+            "set (compatible with backend/.env). Retention undocumented, assumed "
+            "to be 3 days."
         ),
     },
 }
@@ -371,8 +383,8 @@ MOCK_MODELS: dict[str, VideoModelSpec] = {
         fps_options=(),
         default_fps=None,
         supports_negative_prompt=True,
-        typical_wait="~5 segundos",
-        notes="Provider determinista sin coste ni red, completa en ~5s.",
+        typical_wait="~5 seconds",
+        notes="Deterministic provider, no cost or network, completes in ~5s.",
         deprecated_on=None,
     ),
     "mock-slow": VideoModelSpec(
@@ -399,8 +411,8 @@ MOCK_MODELS: dict[str, VideoModelSpec] = {
         fps_options=(),
         default_fps=None,
         supports_negative_prompt=True,
-        typical_wait="~30 segundos",
-        notes="Provider determinista sin coste ni red, completa en ~30s (simula colas largas).",
+        typical_wait="~30 seconds",
+        notes="Deterministic provider, no cost or network, completes in ~30s (simulates long queues).",
         deprecated_on=None,
     ),
     "mock-fail": VideoModelSpec(
@@ -427,8 +439,8 @@ MOCK_MODELS: dict[str, VideoModelSpec] = {
         fps_options=(),
         default_fps=None,
         supports_negative_prompt=True,
-        typical_wait="~5 segundos (siempre falla)",
-        notes="Provider determinista que falla deliberadamente a los ~5s, para probar el flujo de error.",
+        typical_wait="~5 seconds (always fails)",
+        notes="Deterministic provider that fails on purpose at ~5s, to test the error flow.",
         deprecated_on=None,
     ),
 }
@@ -438,7 +450,7 @@ MOCK_PROVIDER_META: dict[str, Any] = {
     "default_model": "mock-fast",
     "key_env": "",
     "models": list(MOCK_MODELS),
-    "notes": "Provider local determinista para probar el flujo E2E sin gastar dinero ni red.",
+    "notes": "Local deterministic provider to test the E2E flow without spending money or network.",
 }
 
 # Default global cuando no se indica provider.
@@ -567,12 +579,14 @@ def normalize_params(
     audio: bool | None,
     fps: int | None,
     image_url: str | None,
+    mode: str = "t2v",
 ) -> tuple[dict[str, Any], list[str]]:
     """Normaliza los parametros de una peticion de video contra `spec`.
 
     Aplica, en orden: 1) defaults del spec, 2) validacion de resolucion,
     3) redondeo de duracion, 4) forzado de duracion en Veo para resoluciones
-    altas, 5) fps/resolucion obligatorios en fal para duraciones largas,
+    altas, 4b) forzado de duracion en modo first_last (Veo fast/standard:
+    8s), 5) fps/resolucion obligatorios en fal para duraciones largas,
     6) audio forzado si el modelo siempre lo genera, 7) validacion de i2v.
 
     Devuelve `(params, notes)`. Lanza RuntimeError si resolution es invalida o
@@ -612,6 +626,19 @@ def normalize_params(
             f"{spec.forced_duration_value}s."
         )
         duration = spec.forced_duration_value
+
+    # 4b. first_last: algunos modelos fuerzan una duracion fija (Veo fast/standard: 8s).
+    if (
+        mode == "first_last"
+        and spec.first_last_forces_duration is not None
+        and duration != spec.first_last_forces_duration
+    ):
+        notes.append(
+            f"first_last mode on {spec.model_id} requires "
+            f"{spec.first_last_forces_duration}s: duration {duration}s -> "
+            f"{spec.first_last_forces_duration}s."
+        )
+        duration = spec.first_last_forces_duration
 
     # 5. fal: duraciones > 10s exigen fps=25 y resolution='1080p'.
     if spec.provider == "fal" and duration > 10:
