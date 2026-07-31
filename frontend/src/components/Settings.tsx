@@ -140,6 +140,7 @@ export default function Settings() {
             <PasswordField id="GEMINI_API_KEY" label="Gemini API Key" {...bind("GEMINI_API_KEY")} />
             <PasswordField id="OPENAI_API_KEY" label="OpenAI API Key" {...bind("OPENAI_API_KEY")} />
             <PasswordField id="PYAPI_API_KEY" label="PyAPI / PiAPI Key" {...bind("PYAPI_API_KEY")} />
+            <PasswordField id="FAL_KEY" label="fal.ai Key" {...bind("FAL_KEY")} />
           </Section>
 
           <Section title="Provider Base URLs">

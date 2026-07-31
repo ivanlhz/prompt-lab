@@ -1,10 +1,11 @@
-import { IconExperiment, IconHistory, IconAssets, IconSettings } from "../atoms/Icons";
+import { IconExperiment, IconHistory, IconAssets, IconVideo, IconSettings } from "../atoms/Icons";
 import NavItem from "../molecules/NavItem";
 
 const navItems = [
   { to: "/", label: "Experiment", icon: <IconExperiment /> },
   { to: "/history", label: "History", icon: <IconHistory /> },
   { to: "/assets", label: "Assets", icon: <IconAssets /> },
+  { to: "/video", label: "Video", icon: <IconVideo /> },
   { to: "/settings", label: "Settings", icon: <IconSettings /> },
 ];
 
