@@ -64,6 +64,7 @@ export interface AppSettings {
   GEMINI_API_KEY: string;
   OPENAI_API_KEY: string;
   PYAPI_API_KEY: string;
+  FAL_KEY: string;
   GEMINI_API_BASE_URL: string;
   PYAPI_BASE_URL: string;
   DATA_DIR: string;
