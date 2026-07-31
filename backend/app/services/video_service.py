@@ -34,8 +34,9 @@ from app.schemas.video import (
     VideoTaskRead,
     VideoTaskStatusRead,
 )
+from app.services import public_url_service, video_upload_service
 from app.video.adapters import build_adapter
-from app.video.errors import VideoError
+from app.video.errors import ProviderKeyMissing, VideoError
 from app.video.pricing import VIDEO_PRICING, estimate_video_cost, price_per_second
 from app.video.providers import (
     MOCK_MODELS,
@@ -122,13 +123,6 @@ def _key_configured(provider: str) -> bool:
     if provider == "mock":
         return True
     return False
-
-
-def _classify_submit_error(exc: Exception) -> str:
-    message = str(exc)
-    if "configurada" in message or "not configured" in message.lower():
-        return "provider_key_missing"
-    return "submit_failed"
 
 
 # --------------------------------------------------------------------------- #
@@ -299,12 +293,15 @@ def _estimate_cost(provider: str, model_id: str, duration: int, resolution: str,
     return estimate_video_cost(provider, model_id, duration, resolution, audio)
 
 
-def _require_t2v(mode: str) -> None:
-    if mode != "t2v":
+_SUPPORTED_MODES = ("t2v", "i2v")
+
+
+def _require_supported_mode(mode: str) -> None:
+    if mode not in _SUPPORTED_MODES:
         raise VideoError(
             "unsupported_mode",
-            f"Mode '{mode}' is not available yet: this feature only supports 't2v' "
-            "(image-based modes arrive in F-020/F-021).",
+            f"Mode '{mode}' is not available yet: this feature only supports "
+            "'t2v' and 'i2v' (first_last arrives in F-021).",
         )
 
 
@@ -325,8 +322,13 @@ def _require_prompt(prompt: str) -> None:
 
 
 async def estimate(db: AsyncSession, body: VideoEstimateRequest) -> VideoEstimateResponse:
-    _require_t2v(body.mode)
+    _require_supported_mode(body.mode)
     provider_name, spec = _resolve(body.provider, body.model)
+    if body.mode == "i2v" and not spec.supports_i2v:
+        raise VideoError(
+            "unsupported_mode",
+            f"{provider_name}/{spec.model_id} does not support image-to-video (i2v).",
+        )
     params, notes = _normalize_or_raise(spec, body)
 
     cost = _estimate_cost(
@@ -370,14 +372,29 @@ async def estimate(db: AsyncSession, body: VideoEstimateRequest) -> VideoEstimat
 
 async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
     _require_prompt(body.prompt)
-    _require_t2v(body.mode)
-    if body.image_id or body.last_image_id:
+    _require_supported_mode(body.mode)
+
+    if body.last_image_id:
         raise VideoError(
             "unsupported_mode",
-            "Image-based modes are not available yet in this feature (t2v only).",
+            "last_image_id (first_last mode) is not available yet, it arrives in F-021.",
+        )
+    if body.mode == "i2v" and not body.image_id:
+        raise VideoError("missing_image", "mode='i2v' requires image_id.")
+    if body.mode == "t2v" and body.image_id:
+        raise VideoError(
+            "unsupported_mode",
+            "mode='t2v' does not take image_id; use mode='i2v' instead.",
         )
 
     provider_name, spec = _resolve(body.provider, body.model)
+
+    if body.mode == "i2v" and not spec.supports_i2v:
+        raise VideoError(
+            "unsupported_mode",
+            f"{provider_name}/{spec.model_id} does not support image-to-video (i2v).",
+        )
+
     params, notes = _normalize_or_raise(spec, body)
 
     cost = _estimate_cost(
@@ -417,6 +434,31 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
             },
         )
 
+    # Resuelve la imagen de origen DESPUES de los guardarrailes (nada de subir a
+    # Cloudinary si la generacion se va a bloquear igualmente), justo antes de
+    # montar la fila. gemini/fal aceptan ruta local (leen bytes / data URI);
+    # piapi exige URL publica, asi que se sube antes via public_url_service.
+    source_image_rel_path: str | None = None
+    source_image_public_url: str | None = None
+    submit_image_url: str | None = None
+    if body.mode == "i2v":
+        local_path = video_upload_service.resolve_image_path(body.image_id)
+        if local_path is None:
+            raise VideoError(
+                "missing_image", f"No uploaded image found for image_id '{body.image_id}'."
+            )
+        source_image_rel_path = local_path.relative_to(settings.videos_dir).as_posix()
+        if spec.accepts_local_image:
+            submit_image_url = str(local_path)
+        else:
+            try:
+                submit_image_url = await public_url_service.get_public_url(local_path)
+            except Exception as exc:
+                raise VideoError(
+                    "public_url_unavailable", str(exc), {"provider": provider_name}
+                ) from exc
+            source_image_public_url = submit_image_url
+
     now = _now()
     task = VideoTask(
         task_id=new_task_id(),
@@ -432,6 +474,8 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
         native={},
         cost_estimate=cost,
         cost_actual=None,
+        source_image_path=source_image_rel_path,
+        source_image_public_url=source_image_public_url,
         is_mock=(provider_name == "mock"),
         created_at=now,
         updated_at=now,
@@ -441,21 +485,29 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
     await db.refresh(task)
 
     adapter = build_adapter(provider_name)
-    submit_params = {**params, "negative_prompt": body.negative_prompt}
+    submit_params = {**params, "negative_prompt": body.negative_prompt, "image_url": submit_image_url}
     try:
         submit_result = await adapter.submit(spec, body.prompt, submit_params)
+    except ProviderKeyMissing as exc:
+        return await _mark_task_failed(db, task, str(exc), "provider_key_missing")
     except Exception as exc:
-        task.status = "failed"
-        task.error = str(exc)
-        task.error_code = _classify_submit_error(exc)
-        task.updated_at = _now()
-        await commit_with_lock(db)
-        await db.refresh(task)
-        return _to_task_read(task)
+        return await _mark_task_failed(db, task, str(exc), "submit_failed")
 
     task.native = submit_result.native
     task.submitted_at = now
     task.next_poll_at = now
+    task.updated_at = _now()
+    await commit_with_lock(db)
+    await db.refresh(task)
+    return _to_task_read(task)
+
+
+async def _mark_task_failed(
+    db: AsyncSession, task: VideoTask, error: str, error_code: str | None
+) -> VideoTaskRead:
+    task.status = "failed"
+    task.error = error
+    task.error_code = error_code
     task.updated_at = _now()
     await commit_with_lock(db)
     await db.refresh(task)
@@ -475,6 +527,9 @@ def _model_label(provider: str, model: str) -> str:
 
 def _to_task_read(task: VideoTask) -> VideoTaskRead:
     video_url = f"/api/video/file/{task.task_id}/result.mp4" if task.video_path else None
+    source_image_url = (
+        f"/api/video/file/{task.source_image_path}" if task.source_image_path else None
+    )
     return VideoTaskRead(
         task_id=task.task_id,
         mode=task.mode,
@@ -491,7 +546,7 @@ def _to_task_read(task: VideoTask) -> VideoTaskRead:
         cost_actual=task.cost_actual,
         video_url=video_url,
         provider_video_url=task.provider_video_url,
-        source_image_url=None,
+        source_image_url=source_image_url,
         last_image_url=None,
         error=task.error,
         error_code=task.error_code,

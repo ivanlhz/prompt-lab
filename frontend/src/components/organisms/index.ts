@@ -5,5 +5,6 @@ export { default as ReferenceImageCard } from "./ReferenceImageCard";
 export { default as Sidebar } from "./Sidebar";
 export { default as TrialToolbar } from "./TrialToolbar";
 export { default as VideoGenerateForm } from "./VideoGenerateForm";
+export { default as VideoImageInput } from "./VideoImageInput";
 export { default as VideoTaskCard } from "./VideoTaskCard";
 export { default as VideoTaskList } from "./VideoTaskList";

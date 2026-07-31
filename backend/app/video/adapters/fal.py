@@ -19,6 +19,7 @@ from typing import Any
 
 from app.config import settings
 from app.video.adapters._http import download_to, http_client
+from app.video.errors import ProviderKeyMissing
 from app.video.pricing import estimate_video_cost
 from app.video.providers import (
     ResultPayload,
@@ -54,14 +55,14 @@ def _local_image_to_data_uri(image_url: str) -> str:
     """Convierte una ruta local a data URI base64, rechazando ficheros de mas de 10 MB."""
     path = Path(image_url).expanduser()
     if not path.is_file():
-        raise RuntimeError(f"No existe el fichero de imagen local '{image_url}'.")
+        raise RuntimeError(f"Local image file '{image_url}' does not exist.")
 
     size = path.stat().st_size
     if size > _MAX_LOCAL_IMAGE_BYTES:
         raise RuntimeError(
-            f"La imagen local '{image_url}' pesa {size / (1024 * 1024):.1f} MB, por "
-            f"encima del limite de 10 MB para convertirla a data URI. Sube la imagen "
-            f"a una URL publica y pasa esa URL en 'image_url' en su lugar."
+            f"Local image '{image_url}' is {size / (1024 * 1024):.1f} MB, over the "
+            f"10 MB limit for converting it to a data URI. Upload the image to a "
+            f"public URL and pass that URL in 'image_url' instead."
         )
 
     mime, _ = mimetypes.guess_type(path.name)
@@ -78,7 +79,7 @@ class FalAdapter:
 
     def _auth_headers(self) -> dict[str, str]:
         if not settings.FAL_KEY:
-            raise RuntimeError("FAL_KEY no esta configurada")
+            raise ProviderKeyMissing("FAL_KEY is not configured")
         return {"Authorization": f"Key {settings.FAL_KEY}"}
 
     async def submit(
@@ -139,7 +140,7 @@ class FalAdapter:
     async def status(self, task: Any) -> StatusResult:
         status_url = (task.native or {}).get("status_url")
         if not status_url:
-            raise RuntimeError(f"El task '{task.task_id}' no tiene status_url guardado.")
+            raise RuntimeError(f"Task '{task.task_id}' has no status_url stored.")
 
         async with http_client() as client:
             response = await client.get(status_url, headers=self._auth_headers())
@@ -152,7 +153,7 @@ class FalAdapter:
             return StatusResult(
                 state="failed",
                 progress=None,
-                error=f"fal devolvio HTTP {response.status_code}: {response.text}",
+                error=f"fal returned HTTP {response.status_code}: {response.text}",
                 raw={"status_code": response.status_code, "body": response.text},
             )
         response.raise_for_status()
@@ -165,7 +166,7 @@ class FalAdapter:
     async def result(self, task: Any, dest_dir: Path) -> ResultPayload:
         response_url = (task.native or {}).get("response_url")
         if not response_url:
-            raise RuntimeError(f"El task '{task.task_id}' no tiene response_url guardado.")
+            raise RuntimeError(f"Task '{task.task_id}' has no response_url stored.")
 
         async with http_client() as client:
             response = await client.get(response_url, headers=self._auth_headers())
@@ -175,7 +176,7 @@ class FalAdapter:
         video = data.get("video") or {}
         video_url = video.get("url")
         if not video_url:
-            raise RuntimeError(f"La respuesta de fal no incluye video.url: {data}")
+            raise RuntimeError(f"fal's response does not include video.url: {data}")
 
         dest = dest_dir / f"{task.task_id}.mp4"
         video_path = await download_to(video_url, dest)

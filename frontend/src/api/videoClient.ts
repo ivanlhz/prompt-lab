@@ -44,13 +44,8 @@ export class VideoApiError extends Error {
   }
 }
 
-async function errorFromResponse(res: Response): Promise<VideoApiError> {
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    return new VideoApiError("unknown_error", `Request failed with status ${res.status}.`);
-  }
+/** Parsea el envelope {detail:{code,message,context}} o el array de FastAPI a partir de un body ya parseado. */
+function errorFromBody(status: number, body: unknown): VideoApiError {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (detail && typeof detail === "object" && !Array.isArray(detail) && "code" in detail) {
     const d = detail as { code: string; message?: string; context?: Record<string, unknown> };
@@ -61,8 +56,21 @@ async function errorFromResponse(res: Response): Promise<VideoApiError> {
     const firstMessage = first.msg ?? "Invalid request.";
     return new VideoApiError("validation_error", firstMessage, { firstMessage });
   }
-  return new VideoApiError("unknown_error", `Request failed with status ${res.status}.`);
+  return new VideoApiError("unknown_error", `Request failed with status ${status}.`);
 }
+
+async function errorFromResponse(res: Response): Promise<VideoApiError> {
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    return new VideoApiError("unknown_error", `Request failed with status ${res.status}.`);
+  }
+  return errorFromBody(res.status, body);
+}
+
+const NETWORK_ERROR_MESSAGE =
+  "Cannot reach the server. Your generations keep running, this page will catch up when the connection returns.";
 
 async function request<T>(
   path: string,
@@ -74,10 +82,7 @@ async function request<T>(
     res = await fetch(`${BASE}${path}`, init);
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new VideoApiError(
-      "network_error",
-      "Cannot reach the server. Your generations keep running, this page will catch up when the connection returns."
-    );
+    throw new VideoApiError("network_error", NETWORK_ERROR_MESSAGE);
   }
   if (!res.ok) {
     throw await errorFromResponse(res);
@@ -161,10 +166,55 @@ export const videoClient = {
   getVideoBudget: (signal?: AbortSignal) =>
     request("/budget", { signal }, (data) => videoBudgetResponseSchema.parse(data) as VideoBudgetResponse),
 
-  uploadVideoImage: (form: FormData, signal?: AbortSignal) =>
-    request("/uploads", { method: "POST", body: form, signal }, (data) =>
-      videoUploadResponseSchema.parse(data) as VideoUploadResponse
-    ),
+  /**
+   * Sube una imagen con progreso real de subida (design spec 7.4: la barra de
+   * "uploading" tiene que ser bytes enviados sobre bytes totales, medible de
+   * verdad, a diferencia del progreso de una generacion). `fetch` no expone
+   * eventos de progreso de subida, asi que este metodo usa XMLHttpRequest en
+   * vez de la funcion `request()` compartida; reutiliza el mismo parseo de
+   * error (`errorFromBody`) que el resto del cliente.
+   */
+  uploadVideoImage: (
+    form: FormData,
+    options?: { signal?: AbortSignal; onProgress?: (fraction: number) => void }
+  ): Promise<VideoUploadResponse> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${BASE}/uploads`);
+      xhr.responseType = "json";
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && options?.onProgress) {
+          options.onProgress(event.loaded / event.total);
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(videoUploadResponseSchema.parse(xhr.response) as VideoUploadResponse);
+          } catch {
+            reject(new VideoApiError("unknown_error", "Unexpected response from the server."));
+          }
+          return;
+        }
+        reject(errorFromBody(xhr.status, xhr.response));
+      };
+
+      xhr.onerror = () => reject(new VideoApiError("network_error", NETWORK_ERROR_MESSAGE));
+      xhr.onabort = () => reject(new DOMException("The upload was aborted.", "AbortError"));
+
+      const signal = options?.signal;
+      if (signal) {
+        if (signal.aborted) {
+          xhr.abort();
+        } else {
+          signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        }
+      }
+
+      xhr.send(form);
+    }),
 
   /**
    * Normaliza un path de fichero de video a la ruta servida por el backend.

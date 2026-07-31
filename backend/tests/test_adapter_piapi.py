@@ -92,6 +92,7 @@ async def test_submit_envia_body_exacto_y_parsea_task_id():
             "resolution": "480p",
             "aspect_ratio": "16:9",
             "audio": True,
+            "mode": "text_to_video",
         },
     }
     # Sin webhook: el backend no expone un endpoint publico al que PiAPI llame.
@@ -100,7 +101,10 @@ async def test_submit_envia_body_exacto_y_parsea_task_id():
 
 
 @respx.mock
-async def test_submit_incluye_image_urls_si_hay_image_url_publica():
+async def test_submit_i2v_incluye_mode_first_last_frames_y_1_image_url():
+    """F-020, seccion 4.1 punto 17 (arreglo critico): Seedance 2 no tiene modo
+    'image_to_video'; i2v con 1 imagen se envia como mode='first_last_frames'
+    con image_urls de 1 elemento. Verificado sobre el JSON literal enviado."""
     respx.post(BASE_URL).mock(
         return_value=httpx.Response(200, json={"data": {"task_id": "piapi_task_999"}})
     )
@@ -111,6 +115,7 @@ async def test_submit_incluye_image_urls_si_hay_image_url_publica():
 
     request = respx.calls.last.request
     body = json.loads(request.content)
+    assert body["input"]["mode"] == "first_last_frames"
     assert body["input"]["image_urls"] == ["https://example.com/ref.png"]
 
 
@@ -125,7 +130,7 @@ async def test_submit_ruta_local_se_rechaza_sin_llamar_a_la_api():
         await adapter.submit(SEEDANCE_FAST, "prompt", params)
 
     message = str(exc_info.value)
-    assert "publica" in message.lower()
+    assert "public" in message.lower()
     assert "gemini" in message.lower() or "fal" in message.lower()
 
 
@@ -145,7 +150,7 @@ async def test_submit_mensaje_especifico_si_piapi_rechaza_la_url_de_imagen():
         await adapter.submit(SEEDANCE_FAST, "prompt", params)
 
     assert "URL" in str(exc_info.value)
-    assert "publica" in str(exc_info.value).lower()
+    assert "public" in str(exc_info.value).lower()
 
 
 # --------------------------------------------------------------------------- #

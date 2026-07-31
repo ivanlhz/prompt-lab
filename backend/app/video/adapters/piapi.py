@@ -10,6 +10,17 @@ Autocontenido: solo depende de `app.config`, `app.video.pricing`,
 `_http.py`. Auth por header `x-api-key`. Sin webhook: el backend no expone un
 endpoint publico al que PiAPI pueda llamar, asi que el polling es explicito
 (un request por llamada, nunca en bucle).
+
+ARREGLO CRITICO (F-020, seccion 4.1 punto 17 del plan): la doc oficial de
+Seedance 2 (piapi.ai/docs/seedance-api/seedance-2) solo admite
+`input.mode` en {"text_to_video", "first_last_frames", "omni_reference"}; NO
+existe un modo "image_to_video" a secas. El adaptador portado de image-mcp
+nunca enviaba `mode`. Ahora se envia siempre: "text_to_video" sin imagen,
+"first_last_frames" con `image_urls` de 1 elemento en i2v (2 elementos para
+first+last llegara en F-021).
+
+Toda cadena de aqui que pueda llegar a la UI via task.error va en ingles (ver
+docstring de app/video/providers.py).
 """
 
 from __future__ import annotations
@@ -22,6 +33,7 @@ import httpx
 
 from app.config import settings
 from app.video.adapters._http import download_to, http_client
+from app.video.errors import ProviderKeyMissing
 from app.video.pricing import estimate_video_cost, points_to_usd
 from app.video.providers import (
     ResultPayload,
@@ -98,12 +110,12 @@ def _format_submit_error(response: httpx.Response) -> str:
             log_text = " | ".join(str(item) for item in logs)
             if "invalid image url" in log_text.lower():
                 return (
-                    "PiAPI rechazo la URL de la imagen de referencia. Este endpoint "
-                    "exige URLs PUBLICAS en input.image_urls; no admite ficheros "
-                    "locales ni data URIs."
+                    "PiAPI rejected the reference image URL. This endpoint requires "
+                    "PUBLIC URLs in input.image_urls; it does not accept local files "
+                    "or data URIs."
                 )
 
-    return f"PiAPI submit fallo: {response.status_code} {response.text[:500]}"
+    return f"PiAPI submit failed: {response.status_code} {response.text[:500]}"
 
 
 def _extract_cost_actual(data: dict[str, Any]) -> dict[str, Any] | None:
@@ -138,16 +150,17 @@ class PiapiAdapter:
         self, spec: VideoModelSpec, prompt: str, params: dict[str, Any]
     ) -> SubmitResult:
         if not settings.pyapi_api_key:
-            raise RuntimeError(
-                "PIAPI_KEY no esta configurada (o su alias PYAPI_API_KEY en backend/.env)."
+            raise ProviderKeyMissing(
+                "PIAPI_KEY is not configured (or its alias PYAPI_API_KEY in backend/.env)."
             )
 
         image_url = params.get("image_url")
         if image_url and _is_local_path(image_url):
             raise RuntimeError(
-                "PiAPI exige una URL publica en image_url para animar una imagen "
-                "(i2v); las rutas locales no estan soportadas. Usa el provider "
-                "'gemini' o 'fal' para partir de una imagen local."
+                "PiAPI requires a public URL in image_url to animate an image "
+                "(i2v); local paths are not supported. Use the 'gemini' or 'fal' "
+                "provider to start from a local image, or configure Cloudinary "
+                "to host it publicly."
             )
 
         input_payload: dict[str, Any] = {
@@ -157,8 +170,13 @@ class PiapiAdapter:
             "aspect_ratio": params["aspect_ratio"],
             "audio": params["audio"],
         }
+        # input.mode es obligatorio (ver docstring del modulo): "first_last_frames"
+        # con 1 elemento en image_urls cubre i2v; sin imagen es "text_to_video".
         if image_url:
+            input_payload["mode"] = "first_last_frames"
             input_payload["image_urls"] = [image_url]
+        else:
+            input_payload["mode"] = "text_to_video"
 
         payload = {
             "model": "seedance",
@@ -179,7 +197,7 @@ class PiapiAdapter:
         data = body.get("data") or {}
         task_id = data.get("task_id")
         if not task_id:
-            raise RuntimeError(f"PiAPI no devolvio task_id en la respuesta de submit: {body}")
+            raise RuntimeError(f"PiAPI did not return a task_id in the submit response: {body}")
 
         return SubmitResult(native={"task_id": task_id}, raw=body)
 
@@ -187,7 +205,7 @@ class PiapiAdapter:
         task_id = (task.native or {}).get("task_id")
         if not task_id:
             raise RuntimeError(
-                f"El task '{task.task_id}' no tiene 'task_id' nativo de PiAPI registrado."
+                f"Task '{task.task_id}' has no native PiAPI 'task_id' recorded."
             )
 
         async with http_client() as client:
@@ -197,7 +215,7 @@ class PiapiAdapter:
             )
             if not response.is_success:
                 raise RuntimeError(
-                    f"PiAPI status fallo: {response.status_code} {response.text[:500]}"
+                    f"PiAPI status request failed: {response.status_code} {response.text[:500]}"
                 )
             body = response.json()
 
@@ -213,7 +231,7 @@ class PiapiAdapter:
             elif error_field:
                 error = str(error_field)
             else:
-                error = data.get("err_msg") or "PiAPI reporto el fallo sin detalle adicional."
+                error = data.get("err_msg") or "PiAPI reported the failure without additional detail."
 
         return StatusResult(state=state, progress=None, error=error, raw=body)
 
@@ -221,7 +239,7 @@ class PiapiAdapter:
         task_id = (task.native or {}).get("task_id")
         if not task_id:
             raise RuntimeError(
-                f"El task '{task.task_id}' no tiene 'task_id' nativo de PiAPI registrado."
+                f"Task '{task.task_id}' has no native PiAPI 'task_id' recorded."
             )
 
         async with http_client() as client:
@@ -231,7 +249,7 @@ class PiapiAdapter:
             )
             if not response.is_success:
                 raise RuntimeError(
-                    f"PiAPI status (para result) fallo: {response.status_code} "
+                    f"PiAPI status request (for result) failed: {response.status_code} "
                     f"{response.text[:500]}"
                 )
             body = response.json()
@@ -240,7 +258,7 @@ class PiapiAdapter:
         output = data.get("output") if isinstance(data.get("output"), dict) else {}
         video_url = output.get("video")
         if not isinstance(video_url, str) or not video_url:
-            raise RuntimeError(f"PiAPI no devolvio 'output.video' en la respuesta: {body}")
+            raise RuntimeError(f"PiAPI did not return 'output.video' in the response: {body}")
 
         dest = _dest_path(task, dest_dir)
         await download_to(video_url, dest)
