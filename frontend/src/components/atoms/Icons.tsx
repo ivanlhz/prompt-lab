@@ -28,6 +28,18 @@ export function IconAssets({ className }: IconProps) {
   );
 }
 
+export function IconVideo({ className }: IconProps) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M72 48H184a16 16 0 0 1 16 16V176a16 16 0 0 1-16 16H72a16 16 0 0 1-16-16V64a16 16 0 0 1 16-16ZM108 88v80l64-40Z"
+      />
+    </svg>
+  );
+}
+
 export function IconSettings({ className }: IconProps) {
   return (
     <svg className={className} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
