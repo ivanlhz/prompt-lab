@@ -20,6 +20,10 @@ export interface VideoImageInputUploadProps {
 
 interface Props extends VideoImageInputUploadProps {
   label: string;
+  /** Caso canonico de "deshabilitar con motivo" (design spec 2.3): el uploader
+   * de Last frame se bloquea hasta que existe el First frame. */
+  disabled?: boolean;
+  disabledReason?: string | null;
 }
 
 const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp";
@@ -42,6 +46,8 @@ export default function VideoImageInput({
   errorMessage,
   onFileSelected,
   onRemove,
+  disabled = false,
+  disabledReason = null,
 }: Props) {
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -65,7 +71,9 @@ export default function VideoImageInput({
     <div>
       <Label>{label}</Label>
       <div
-        className={`relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border border-dashed transition-colors ${containerClass}`}
+        className={`relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border border-dashed transition-colors ${containerClass} ${
+          disabled ? "pointer-events-none opacity-50" : ""
+        }`}
         onDragOver={(e) => {
           e.preventDefault();
           if (state !== "uploading") setDragOver(true);
@@ -148,6 +156,7 @@ export default function VideoImageInput({
           ref={inputRef}
           type="file"
           accept={ACCEPTED_TYPES}
+          disabled={disabled}
           className="sr-only"
           onChange={(e) => {
             handleFiles(e.target.files);
@@ -155,6 +164,9 @@ export default function VideoImageInput({
           }}
         />
       </div>
+      {disabled && disabledReason ? (
+        <p className="mt-1.5 text-xs text-app-subtext">{disabledReason}</p>
+      ) : null}
     </div>
   );
 }
