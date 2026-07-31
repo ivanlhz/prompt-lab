@@ -10,6 +10,7 @@ no new file-serving code is needed here.
 from __future__ import annotations
 
 import io
+import re
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,14 @@ _CONTENT_TYPES = {
     "webp": "image/webp",
 }
 _MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+# Forma exacta acuñada por new_image_id(). resolve_image_path() la exige
+# ANTES de tocar disco: sin esto, un image_id como '../canario' llega intacto
+# a uploads_dir.glob(f"{image_id}.*"), que SI seria un traversal (Path.glob
+# no restringe ".." en el patron), permitiendo leer cualquier fichero fuera
+# de uploads/ con extension permitida. Hallazgo de seguridad del techlead,
+# explotado en vivo contra la API con image_id/last_image_id.
+_IMAGE_ID_RE = re.compile(r"img_\d{8}-\d{6}_[0-9a-f]{6}")
 
 
 def _ext_from_filename(filename: str) -> str:
@@ -91,9 +100,26 @@ async def save_upload(upload: UploadFile) -> VideoUploadResponse:
 
 
 def resolve_image_path(image_id: str) -> Path | None:
-    """Resolves an image_id minted by save_upload() to its local file path."""
+    """Resolves an image_id minted by save_upload() to its local file path.
+
+    Returns None (same as "not found") for a malformed or path-traversal
+    image_id, never raises: the caller (video_service.py) already turns a
+    None into the missing_image domain error.
+    """
+    if not _IMAGE_ID_RE.fullmatch(image_id or ""):
+        return None
+
     uploads_dir = _uploads_dir()
     if not uploads_dir.is_dir():
         return None
+
+    resolved_uploads_dir = uploads_dir.resolve()
     matches = sorted(uploads_dir.glob(f"{image_id}.*"))
-    return matches[0] if matches else None
+    for match in matches:
+        # Cinturon y tirantes: el regex de arriba ya deberia bastar (no admite
+        # "/", "\" ni ".."), pero una comprobacion de path resuelto barata no
+        # tiene coste y cubre cualquier via de escape que el regex no haya
+        # previsto.
+        if match.resolve().is_relative_to(resolved_uploads_dir):
+            return match
+    return None

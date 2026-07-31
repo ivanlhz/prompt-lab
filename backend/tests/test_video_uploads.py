@@ -8,6 +8,9 @@ import io
 
 from PIL import Image
 
+from app.config import settings
+from app.services import video_upload_service
+
 
 def _png_bytes(size: tuple[int, int] = (8, 4)) -> bytes:
     buf = io.BytesIO()
@@ -101,3 +104,59 @@ async def test_upload_accepts_jpg_jpeg_and_webp(client):
         )
         assert resp.status_code == 201, f"{filename} failed: {resp.text}"
         assert resp.json()["content_type"] == content_type
+
+
+# --------------------------------------------------------------------------- #
+# Seguridad: resolve_image_path() ante path traversal (hallazgo del techlead,
+# explotado en vivo contra la API con image_id='../canario' etc, HTTP 201).
+# --------------------------------------------------------------------------- #
+
+
+async def test_resolve_image_path_bloquea_dotdot_slash_sin_tocar_el_canario():
+    canary = settings.videos_dir / "canario.png"
+    canary.parent.mkdir(parents=True, exist_ok=True)
+    canary.write_bytes(b"secret-outside-uploads")
+    try:
+        assert video_upload_service.resolve_image_path("../canario") is None
+    finally:
+        canary.unlink(missing_ok=True)
+
+
+async def test_resolve_image_path_bloquea_dotdot_dotdot_sin_tocar_el_canario():
+    canary = settings.DATA_DIR / "canario2.png"
+    canary.parent.mkdir(parents=True, exist_ok=True)
+    canary.write_bytes(b"secret-outside-videos-dir")
+    try:
+        assert video_upload_service.resolve_image_path("../../canario2") is None
+    finally:
+        canary.unlink(missing_ok=True)
+
+
+async def test_resolve_image_path_bloquea_backslash_traversal():
+    canary = settings.videos_dir / "canario.png"
+    canary.parent.mkdir(parents=True, exist_ok=True)
+    canary.write_bytes(b"secret-outside-uploads")
+    try:
+        assert video_upload_service.resolve_image_path("..\\canario") is None
+    finally:
+        canary.unlink(missing_ok=True)
+
+
+async def test_resolve_image_path_rechaza_formas_no_acuñadas_por_new_image_id():
+    for bad_id in ("not-an-image-id", "img_bad", "img_20260101-000000_ZZZZZZ", ""):
+        assert video_upload_service.resolve_image_path(bad_id) is None
+
+
+async def test_resolve_image_path_encuentra_un_id_legitimo(client):
+    data = io.BytesIO()
+    Image.new("RGB", (4, 4), color=(1, 2, 3)).save(data, format="PNG")
+    resp = await client.post(
+        "/api/video/uploads", files={"image": ("legit.png", data.getvalue(), "image/png")}
+    )
+    image_id = resp.json()["image_id"]
+
+    path = video_upload_service.resolve_image_path(image_id)
+
+    assert path is not None
+    assert path.name == f"{image_id}.png"
+    assert path.read_bytes() == data.getvalue()

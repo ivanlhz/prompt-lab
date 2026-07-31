@@ -65,6 +65,64 @@ async def test_i2v_con_image_id_inexistente_400_missing_image(client):
     assert resp.json()["detail"]["code"] == "missing_image"
 
 
+# --------------------------------------------------------------------------- #
+# Seguridad: path traversal via image_id (hallazgo del techlead, explotado en
+# vivo contra la API viva: image_id='../canario' devolvia 201 y el adaptador
+# leia el fichero fuera de uploads/). Los 3 vectores literales.
+# --------------------------------------------------------------------------- #
+
+
+async def test_i2v_image_id_dotdot_slash_400_missing_image_sin_red_ni_fila(client):
+    with respx.mock(assert_all_mocked=True):
+        resp = await client.post(
+            "/api/video/tasks",
+            json={
+                "mode": "i2v", "provider": "fal", "model": "fal-ai/ltx-2.3/text-to-video/fast",
+                "prompt": "a cat", "image_id": "../canario",
+            },
+        )
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "missing_image"
+
+    listing = await client.get("/api/video/tasks")
+    assert listing.json()["total"] == 0
+
+
+async def test_i2v_image_id_dotdot_dotdot_400_missing_image_sin_red_ni_fila(client):
+    with respx.mock(assert_all_mocked=True):
+        resp = await client.post(
+            "/api/video/tasks",
+            json={
+                "mode": "i2v", "provider": "fal", "model": "fal-ai/ltx-2.3/text-to-video/fast",
+                "prompt": "a cat", "image_id": "../../canario2",
+            },
+        )
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "missing_image"
+
+    listing = await client.get("/api/video/tasks")
+    assert listing.json()["total"] == 0
+
+
+async def test_i2v_image_id_backslash_400_missing_image_sin_red_ni_fila(client):
+    with respx.mock(assert_all_mocked=True):
+        resp = await client.post(
+            "/api/video/tasks",
+            json={
+                "mode": "i2v", "provider": "fal", "model": "fal-ai/ltx-2.3/text-to-video/fast",
+                "prompt": "a cat", "image_id": "..\\canario",
+            },
+        )
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "missing_image"
+
+    listing = await client.get("/api/video/tasks")
+    assert listing.json()["total"] == 0
+
+
 async def test_t2v_con_image_id_400_unsupported_mode(client):
     image_id, _ = await _upload_image(client)
     resp = await client.post(
