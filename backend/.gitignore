@@ -15,6 +15,6 @@ venv/
 .env.*
 !.env.example
 
-# Local runtime data
-data/
+# Local runtime data (anclado a la raiz del backend: app/video/data/ es codigo versionado)
+/data/
 *.db

@@ -17,8 +17,8 @@ dist/
 .vite/
 coverage/
 
-# Project data
-data/
+# Project data (anclado: subdirectorios data/ versionados como backend/app/video/data/ no se ignoran)
+/data/
 
 # OS artifacts
 .DS_Store
