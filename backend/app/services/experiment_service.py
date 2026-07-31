@@ -1,5 +1,6 @@
 import json
 import shutil
+import uuid
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -84,21 +85,41 @@ async def delete_experiment(db: AsyncSession, experiment_id: str) -> bool:
 
 
 def save_reference_image(experiment_id: str, image_data: bytes, ext: str) -> str:
-    """Save reference image and return relative path. Filename: reference.{ext} (single-image legacy)."""
+    """Save a reference image under a unique filename and return its relative path.
+
+    The filename must never repeat: reusing a name (reference.{ext}, ref_{index}.{ext})
+    made the browser serve the stale cached image after a replace, and index-based
+    names collided after deleting an image in the middle of the list.
+    """
     exp_dir = settings.experiments_dir / experiment_id
     exp_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"reference.{ext}"
+    filename = f"ref_{uuid.uuid4().hex[:12]}.{ext}"
     (exp_dir / filename).write_bytes(image_data)
     return f"{experiment_id}/{filename}"
 
 
-def add_reference_image(experiment_id: str, image_data: bytes, ext: str, index: int) -> str:
-    """Save a reference image as ref_{index}.{ext} and return relative path."""
-    exp_dir = settings.experiments_dir / experiment_id
-    exp_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"ref_{index}.{ext}"
-    (exp_dir / filename).write_bytes(image_data)
-    return f"{experiment_id}/{filename}"
+def add_reference_image(experiment_id: str, image_data: bytes, ext: str) -> str:
+    """Save a reference image and return its relative path."""
+    return save_reference_image(experiment_id, image_data, ext)
+
+
+async def replace_reference_image_at(
+    db: AsyncSession, experiment_id: str, index: int, image_data: bytes, ext: str
+) -> bool:
+    """Replace the reference image at the given index, keeping its position."""
+    exp = await get_experiment(db, experiment_id)
+    if not exp:
+        return False
+    paths = get_reference_image_paths(exp)
+    if index < 0 or index >= len(paths):
+        return False
+    old_path = settings.experiments_dir / paths[index]
+    new_rel_path = save_reference_image(experiment_id, image_data, ext)
+    if old_path.exists():
+        old_path.unlink()
+    paths[index] = new_rel_path
+    await set_reference_image_paths(db, experiment_id, paths)
+    return True
 
 
 async def set_reference_image_paths(

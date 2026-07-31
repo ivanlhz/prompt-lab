@@ -38,6 +38,7 @@ export default function ExperimentDetail() {
     handleTrialUpdated,
     handleTrialDeleted,
     handleUploadReferenceImage,
+    handleReplaceReferenceImageAt,
     handleRemoveReferenceImageAt,
     handleDelete,
     toggleSelect,
@@ -89,7 +90,7 @@ export default function ExperimentDetail() {
                 onCropMove={handleCropMove}
                 onCropEnd={finishCrop}
                 onClearRegion={clearCropRegion}
-                onReplace={handleUploadReferenceImage}
+                onReplace={(file) => handleReplaceReferenceImageAt(0, file)}
                 onRemove={() => handleRemoveReferenceImageAt(0)}
               />
               {refPaths.length > 1 ? (

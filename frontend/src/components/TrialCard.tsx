@@ -6,6 +6,9 @@ import { formatDate } from "../lib/utils";
 const ImageZoomModal = lazy(() =>
   import("./ImageZoomModal").then((m) => ({ default: m.default }))
 );
+const PromptModal = lazy(() =>
+  import("./PromptModal").then((m) => ({ default: m.default }))
+);
 
 interface Props {
   trial: Trial;
@@ -26,6 +29,7 @@ function TrialCard({
   const [notes, setNotes] = useState(trial.notes || "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
 
   const handleScore = async (score: number) => {
     const updated = await api.updateTrial(trial.id, { score });
@@ -156,7 +160,14 @@ function TrialCard({
       ) : null}
 
       {/* Prompt */}
-      <p className="mb-2 text-xs text-gray-300 line-clamp-3">{trial.prompt}</p>
+      <button
+        type="button"
+        onClick={() => setPromptOpen(true)}
+        title="View full prompt"
+        className="mb-2 w-full text-left text-xs text-gray-300 line-clamp-3 transition-colors hover:text-white"
+      >
+        {trial.prompt}
+      </button>
 
       {/* Score */}
       <div className="mb-2 flex items-center gap-0.5">
@@ -227,6 +238,12 @@ function TrialCard({
             alt="Generated result"
             onClose={() => setZoomOpen(false)}
           />
+        </Suspense>
+      ) : null}
+
+      {promptOpen ? (
+        <Suspense fallback={null}>
+          <PromptModal prompt={trial.prompt} onClose={() => setPromptOpen(false)} />
         </Suspense>
       ) : null}
     </div>

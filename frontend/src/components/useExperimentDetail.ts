@@ -247,6 +247,19 @@ export function useExperimentDetail() {
     [experiment, load]
   );
 
+  const handleReplaceReferenceImageAt = useCallback(
+    async (index: number, file: File) => {
+      if (!experiment) return;
+      const form = new FormData();
+      form.append("reference_image", file);
+      await api.replaceReferenceImageAt(experiment.id, index, form);
+      // La región seleccionada pertenece a la imagen anterior
+      if (index === 0) clearCropRegion();
+      await load();
+    },
+    [experiment, load, clearCropRegion]
+  );
+
   const handleRemoveReferenceImageAt = useCallback(
     async (index: number) => {
       if (!experiment) return;
@@ -328,6 +341,7 @@ export function useExperimentDetail() {
     handleTrialUpdated,
     handleTrialDeleted,
     handleUploadReferenceImage,
+    handleReplaceReferenceImageAt,
     handleRemoveReferenceImageAt,
     handleDeleteAllReferenceImages,
     handleDelete,

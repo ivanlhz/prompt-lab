@@ -107,11 +107,34 @@ async def add_reference_image(
 
     paths = experiment_service.get_reference_image_paths(exp)
     image_data = await reference_image.read()
-    rel_path = experiment_service.add_reference_image(
-        experiment_id, image_data, ext, len(paths)
-    )
+    rel_path = experiment_service.add_reference_image(experiment_id, image_data, ext)
     paths.append(rel_path)
     await experiment_service.set_reference_image_paths(db, experiment_id, paths)
+    exp = await experiment_service.get_experiment(db, experiment_id)
+    return ExperimentRead.model_validate(exp, from_attributes=True)
+
+
+@router.put(
+    "/{experiment_id}/reference-image/{image_index}",
+    response_model=ExperimentRead,
+)
+async def replace_reference_image_at(
+    experiment_id: str,
+    image_index: int,
+    reference_image: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace the reference image at the given index (0-based), keeping its position."""
+    ext = _ext_from_filename(reference_image.filename or "")
+    if ext not in ("png", "jpg", "jpeg", "webp"):
+        raise HTTPException(400, "Unsupported image format")
+
+    image_data = await reference_image.read()
+    ok = await experiment_service.replace_reference_image_at(
+        db, experiment_id, image_index, image_data, ext
+    )
+    if not ok:
+        raise HTTPException(404, "Experiment or image index not found")
     exp = await experiment_service.get_experiment(db, experiment_id)
     return ExperimentRead.model_validate(exp, from_attributes=True)
 

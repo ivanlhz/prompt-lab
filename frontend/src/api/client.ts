@@ -82,6 +82,13 @@ export const api = {
       body: form,
     }),
 
+  /** Replace the reference image at the given index, keeping its position */
+  replaceReferenceImageAt: (experimentId: string, index: number, form: FormData) =>
+    request<Experiment>(
+      `/experiments/${experimentId}/reference-image/${index}`,
+      { method: "PUT", body: form }
+    ),
+
   deleteReferenceImage: (experimentId: string) =>
     request<void>(`/experiments/${experimentId}/reference-image`, {
       method: "DELETE",
