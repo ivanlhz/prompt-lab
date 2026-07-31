@@ -16,6 +16,7 @@ settings.VIDEO_MOCK_FIXTURES_DIR a `dest_dir/result.mp4`.
 from __future__ import annotations
 
 import shutil
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -82,7 +83,10 @@ class MockAdapter:
                 {"fixtures_dir": str(fixtures_dir) if fixtures_dir else None},
             )
 
-        chosen = fixtures[abs(hash(task.task_id)) % len(fixtures)]
+        # zlib.crc32, no hash(): hash() de str es aleatorizado por proceso
+        # (PYTHONHASHSEED), asi que el mismo task_id elegiria un fixture
+        # distinto en cada reinicio; crc32 es estable entre procesos.
+        chosen = fixtures[zlib.crc32(task.task_id.encode("utf-8")) % len(fixtures)]
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / "result.mp4"
         shutil.copyfile(chosen, dest)
