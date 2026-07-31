@@ -7,16 +7,21 @@ import type {
   VideoBudgetResponse,
   VideoEstimateRequest,
   VideoEstimateResponse,
+  VideoMode,
+  VideoModelSpec,
   VideoTaskCreate,
   VideoTaskRead,
   VideoTaskStatus,
   VideoTaskStatusRead,
+  VideoUploadResponse,
 } from "../types/video";
 import type { CostEstimateVisualState } from "./molecules/CostEstimate";
+import type { VideoImageInputState } from "./organisms/VideoImageInput";
 
 export interface VideoFormState {
   provider: string;
   model: string;
+  mode: VideoMode;
   prompt: string;
   negativePrompt: string;
   duration: number;
@@ -31,6 +36,7 @@ export interface VideoFormState {
 const EMPTY_FORM: VideoFormState = {
   provider: "",
   model: "",
+  mode: "t2v",
   prompt: "",
   negativePrompt: "",
   duration: 0,
@@ -89,6 +95,16 @@ export function useVideoStudio() {
   // --- Budget pill ---
   const [budget, setBudget] = useState<VideoBudgetResponse | null>(null);
 
+  // --- Source image (i2v) ---
+  const [sourceImage, setSourceImage] = useState<VideoUploadResponse | null>(null);
+  const [imageUploadStatus, setImageUploadStatus] = useState<"idle" | "uploading" | "error">("idle");
+  const [imageUploadProgress, setImageUploadProgress] = useState(0);
+  const [imageUploadError, setImageUploadError] = useState<VideoApiError | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [imagePendingFilename, setImagePendingFilename] = useState<string | null>(null);
+  const imageUploadAbortRef = useRef<AbortController | null>(null);
+  const imagePreviewObjectUrlRef = useRef<string | null>(null);
+
   // --- Honest clock: local re-render tick, the elapsed value itself is always derived ---
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [isHidden, setIsHidden] = useState(() => document.hidden);
@@ -100,6 +116,61 @@ export function useVideoStudio() {
   useEffect(() => {
     tasksRef.current = tasks;
   }, [tasks]);
+
+  const removeSourceImage = useCallback(() => {
+    imageUploadAbortRef.current?.abort();
+    if (imagePreviewObjectUrlRef.current) {
+      URL.revokeObjectURL(imagePreviewObjectUrlRef.current);
+      imagePreviewObjectUrlRef.current = null;
+    }
+    setSourceImage(null);
+    setImageUploadStatus("idle");
+    setImageUploadProgress(0);
+    setImageUploadError(null);
+    setImagePreviewUrl(null);
+    setImagePendingFilename(null);
+  }, []);
+
+  const uploadSourceImage = useCallback((file: File) => {
+    imageUploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    imageUploadAbortRef.current = controller;
+
+    if (imagePreviewObjectUrlRef.current) URL.revokeObjectURL(imagePreviewObjectUrlRef.current);
+    const localPreview = URL.createObjectURL(file);
+    imagePreviewObjectUrlRef.current = localPreview;
+
+    setImageUploadStatus("uploading");
+    setImageUploadProgress(0);
+    setImageUploadError(null);
+    setImagePreviewUrl(localPreview);
+    setImagePendingFilename(file.name);
+
+    const form = new FormData();
+    form.append("image", file);
+
+    videoClient
+      .uploadVideoImage(form, { signal: controller.signal, onProgress: setImageUploadProgress })
+      .then((response) => {
+        setSourceImage(response);
+        setImageUploadStatus("idle");
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setImageUploadStatus("error");
+        setImageUploadError(
+          err instanceof VideoApiError ? err : new VideoApiError("unknown_error", "Something went wrong.")
+        );
+      });
+  }, []);
+
+  // Limpieza de la imagen al desmontar: revoca el object URL local y aborta una subida en vuelo.
+  useEffect(() => {
+    return () => {
+      imageUploadAbortRef.current?.abort();
+      if (imagePreviewObjectUrlRef.current) URL.revokeObjectURL(imagePreviewObjectUrlRef.current);
+    };
+  }, []);
 
   const pollTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const pollInFlight = useRef<Set<string>>(new Set());
@@ -310,6 +381,7 @@ export function useVideoStudio() {
     setForm({
       provider: provider.name,
       model: model.id,
+      mode: "t2v",
       prompt: "",
       negativePrompt: "",
       duration: model.default_duration,
@@ -331,12 +403,47 @@ export function useVideoStudio() {
   const durationForced = Boolean(spec && spec.forces_max_duration_at.includes(form.resolution));
   const forcedDurationValue = durationForced ? (spec?.forced_duration_value ?? null) : null;
 
+  // Al salir de i2v se limpia la imagen: no pertenece a t2v y no tiene sentido
+  // conservarla en memoria (el usuario tendria que volver a subirla igualmente
+  // si el image_id de una sesion anterior ya no es valido).
+  useEffect(() => {
+    if (form.mode !== "i2v") removeSourceImage();
+  }, [form.mode, removeSourceImage]);
+
   const setField = useCallback(
     <K extends keyof VideoFormState>(key: K, value: VideoFormState[K]) => {
       setForm((prev) => {
+        const modeMatches = (m: VideoModelSpec, mode: VideoMode) =>
+          mode === "i2v" ? m.supports_i2v : m.supports_t2v;
+
+        if (key === "mode") {
+          const nextMode = value as VideoMode;
+          const currentProvider = models.data?.providers.find((p) => p.name === prev.provider);
+          const stillValid = currentProvider?.models.find(
+            (m) => m.id === prev.model && modeMatches(m, nextMode)
+          );
+          if (stillValid) return { ...prev, mode: nextMode };
+          const fallbackProvider =
+            (currentProvider?.models.some((m) => modeMatches(m, nextMode)) ? currentProvider : undefined) ??
+            models.data?.providers.find((p) => p.models.some((m) => modeMatches(m, nextMode)));
+          const nextModel = fallbackProvider?.models.find((m) => modeMatches(m, nextMode));
+          if (!fallbackProvider || !nextModel) return { ...prev, mode: nextMode };
+          return {
+            ...prev,
+            mode: nextMode,
+            provider: fallbackProvider.name,
+            model: nextModel.id,
+            duration: nextModel.default_duration,
+            resolution: nextModel.default_resolution,
+            aspectRatio: nextModel.default_aspect_ratio,
+            audio: nextModel.default_audio,
+            fps: nextModel.default_fps,
+          };
+        }
         if (key === "provider") {
           const nextProvider = models.data?.providers.find((p) => p.name === value);
-          const nextModel = nextProvider?.models.find((m) => m.supports_t2v) ?? nextProvider?.models[0];
+          const nextModel =
+            nextProvider?.models.find((m) => modeMatches(m, prev.mode)) ?? nextProvider?.models[0];
           if (!nextModel) return { ...prev, provider: value as string };
           return {
             ...prev,
@@ -380,7 +487,7 @@ export function useVideoStudio() {
     const effectiveAudio = spec?.audio_mode === "always" ? true : form.audio;
     const effectiveFps = spec && spec.fps_options.length > 0 ? form.fps : null;
     return {
-      mode: "t2v",
+      mode: form.mode,
       provider: form.provider,
       model: form.model,
       prompt: form.prompt,
@@ -390,14 +497,18 @@ export function useVideoStudio() {
       aspect_ratio: form.aspectRatio,
       audio: effectiveAudio,
       fps: effectiveFps,
-      image_id: null,
+      // /estimate en modo i2v no exige que la imagen este subida (solo valida
+      // supports_i2v): se puede estimar coste antes o durante la subida.
+      image_id: form.mode === "i2v" ? (sourceImage?.image_id ?? null) : null,
       last_image_id: null,
       max_cost_usd: form.maxCostUsd,
     };
-  }, [form, spec, durationForced, forcedDurationValue]);
+  }, [form, spec, durationForced, forcedDurationValue, sourceImage]);
 
-  // --- Debounced estimate: el prompt se excluye a proposito de las dependencias.
-  // El contrato dice que no afecta al coste, asi que no relanza el estimate en cada tecla. ---
+  // --- Debounced estimate: el prompt se excluye a proposito de las dependencias
+  // (el contrato dice que no afecta al coste, asi que no relanza el estimate en
+  // cada tecla), y sourceImage tambien: el coste no depende de la imagen en si
+  // (nota 5 del encargo de F-020), solo de que el modo/modelo soporten i2v. ---
   useEffect(() => {
     if (!spec) return;
     if (estimateTimerRef.current) clearTimeout(estimateTimerRef.current);
@@ -428,6 +539,7 @@ export function useVideoStudio() {
   }, [
     form.provider,
     form.model,
+    form.mode,
     form.duration,
     form.resolution,
     form.aspectRatio,
@@ -489,9 +601,12 @@ export function useVideoStudio() {
 
   const submitErrorMessage = submitError ? videoErrorMessage(submitError.code, submitError.context) : null;
 
+  const missingSourceImage = form.mode === "i2v" && !sourceImage;
+
   const ctaDisabled =
     !spec ||
     form.prompt.trim() === "" ||
+    missingSourceImage ||
     (provider != null && !provider.key_configured) ||
     Boolean(estimate?.cost_guard.would_block) ||
     Boolean(estimate?.budget.would_exceed) ||
@@ -501,18 +616,19 @@ export function useVideoStudio() {
   const ctaLabel = submitStatus === "submitting" ? "Submitting..." : "Generate video";
 
   // El motivo del bloqueo por cost_guard/budget ya se ve dentro del bloque de coste (CostEstimate).
-  // Estos otros motivos (prompt vacio, clave ausente, fallo de submit) no forman parte de su
-  // anatomia documentada (seccion 3.1 del design spec), asi que se muestran justo encima del CTA,
-  // dentro del mismo pie fijo. Desviacion apuntada en el informe para el techlead.
+  // Estos otros motivos (prompt vacio, imagen ausente en i2v, clave ausente, fallo de submit) no
+  // forman parte de su anatomia documentada (seccion 3.1 del design spec), asi que se muestran
+  // justo encima del CTA, dentro del mismo pie fijo. Desviacion apuntada en el informe para el techlead.
   const ctaReason = useMemo(() => {
     if (submitStatus === "submitting") return null;
     if (form.prompt.trim() === "") return "Write a prompt to generate a video.";
+    if (missingSourceImage) return videoErrorMessage("missing_image");
     if (provider && !provider.key_configured) {
       return `Add your ${provider.label} key in Settings to use this model.`;
     }
     if (submitErrorMessage) return submitErrorMessage;
     return null;
-  }, [submitStatus, form.prompt, provider, submitErrorMessage]);
+  }, [submitStatus, form.prompt, missingSourceImage, provider, submitErrorMessage]);
 
   // --- Task actions ---
   const cancelTask = useCallback(
@@ -543,21 +659,29 @@ export function useVideoStudio() {
     [clearPollFor]
   );
 
-  const reuseSettings = useCallback((task: VideoTaskRead) => {
-    setForm({
-      provider: task.provider,
-      model: task.model,
-      prompt: task.prompt,
-      negativePrompt: task.negative_prompt ?? "",
-      duration: task.params.duration,
-      resolution: task.params.resolution,
-      aspectRatio: task.params.aspect_ratio,
-      audio: task.params.audio,
-      fps: task.params.fps,
-      title: task.title ?? "",
-      maxCostUsd: null,
-    });
-  }, []);
+  const reuseSettings = useCallback(
+    (task: VideoTaskRead) => {
+      // No hay image_id que recuperar de una task pasada (el contrato solo expone
+      // source_image_url para mostrarla, no el id reutilizable): en i2v el uploader
+      // vuelve a "empty" y el usuario tiene que subir la imagen de nuevo.
+      removeSourceImage();
+      setForm({
+        provider: task.provider,
+        model: task.model,
+        mode: task.mode === "i2v" ? "i2v" : "t2v",
+        prompt: task.prompt,
+        negativePrompt: task.negative_prompt ?? "",
+        duration: task.params.duration,
+        resolution: task.params.resolution,
+        aspectRatio: task.params.aspect_ratio,
+        audio: task.params.audio,
+        fps: task.params.fps,
+        title: task.title ?? "",
+        maxCostUsd: null,
+      });
+    },
+    [removeSourceImage]
+  );
 
   // --- Honest clock tick, solo mientras hay tasks activas y la pestaña esta visible ---
   const activeCount = tasks.filter((t) => !isTerminal(t.status)).length;
@@ -588,6 +712,18 @@ export function useVideoStudio() {
   }, [activeCount]);
 
   const totalPages = Math.max(1, Math.ceil(tasksTotal / TASKS_PAGE_SIZE));
+
+  const imageState: VideoImageInputState =
+    imageUploadStatus === "uploading"
+      ? "uploading"
+      : imageUploadStatus === "error"
+        ? "error"
+        : sourceImage
+          ? "ready"
+          : "empty";
+  const imageErrorMessage = imageUploadError
+    ? videoErrorMessage(imageUploadError.code, imageUploadError.context)
+    : null;
 
   return {
     models,
@@ -622,5 +758,18 @@ export function useVideoStudio() {
     reuseSettings,
     announcement,
     budget,
+    /** Bolsa de props lista para organisms/VideoImageInput.tsx. */
+    imageInput: {
+      state: imageState,
+      previewUrl: imagePreviewUrl,
+      filename: imageUploadStatus === "uploading" ? imagePendingFilename : (sourceImage?.filename ?? null),
+      width: sourceImage?.width ?? null,
+      height: sourceImage?.height ?? null,
+      bytes: sourceImage?.bytes ?? null,
+      uploadProgress: imageUploadProgress,
+      errorMessage: imageErrorMessage,
+      onFileSelected: uploadSourceImage,
+      onRemove: removeSourceImage,
+    },
   };
 }

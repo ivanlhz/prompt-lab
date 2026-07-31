@@ -7,9 +7,15 @@ import Select from "../atoms/Select";
 import Textarea from "../atoms/Textarea";
 import CostEstimate, { type CostEstimateVisualState } from "../molecules/CostEstimate";
 import { MockBadge } from "../molecules/VideoStatusBadge";
+import VideoImageInput, { type VideoImageInputUploadProps } from "./VideoImageInput";
 import type { DurationChoice, ResolutionChoice } from "../../hooks/useVideoModels";
 import type { VideoFormState } from "../useVideoStudio";
 import type { VideoEstimateResponse, VideoModelSpec, VideoProviderInfo } from "../../types/video";
+
+const MODE_OPTIONS: { value: VideoFormState["mode"]; label: string }[] = [
+  { value: "t2v", label: "Text" },
+  { value: "i2v", label: "Image" },
+];
 
 interface Props {
   providers: VideoProviderInfo[];
@@ -30,6 +36,7 @@ interface Props {
   ctaDisabled: boolean;
   ctaLabel: string;
   ctaReason: string | null;
+  imageInput: VideoImageInputUploadProps;
   onSubmit: () => void;
 }
 
@@ -118,9 +125,13 @@ export default function VideoGenerateForm({
   ctaDisabled,
   ctaLabel,
   ctaReason,
+  imageInput,
   onSubmit,
 }: Props) {
-  const models = (provider?.models ?? []).filter((m) => m.supports_t2v);
+  const requiresI2v = form.mode === "i2v";
+  const models = (provider?.models ?? []).filter((m) =>
+    requiresI2v ? m.supports_i2v : m.supports_t2v
+  );
 
   return (
     <form
@@ -139,6 +150,15 @@ export default function VideoGenerateForm({
           <>
             <div>
               <GroupHeader>Engine</GroupHeader>
+              <div className="mb-3">
+                <SegmentedField
+                  legend="Mode"
+                  name="video-mode"
+                  value={form.mode}
+                  onChange={(v) => setField("mode", v)}
+                  options={MODE_OPTIONS}
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="video-provider">Provider</Label>
@@ -182,6 +202,11 @@ export default function VideoGenerateForm({
 
             <div>
               <GroupHeader>Shot</GroupHeader>
+              {requiresI2v ? (
+                <div className="mb-4">
+                  <VideoImageInput label="Source image" {...imageInput} />
+                </div>
+              ) : null}
               <Label htmlFor="video-prompt">Prompt</Label>
               <Textarea
                 id="video-prompt"

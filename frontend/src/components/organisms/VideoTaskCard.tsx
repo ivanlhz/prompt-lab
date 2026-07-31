@@ -132,7 +132,15 @@ export default function VideoTaskCard({
         <p className="mt-1 whitespace-pre-wrap text-xs text-app-subtext">{task.prompt}</p>
       ) : null}
 
-      <div className="my-2 aspect-video w-full overflow-hidden rounded-lg">
+      <div className="relative my-2 aspect-video w-full overflow-hidden rounded-lg">
+        {task.source_image_url ? (
+          <img
+            src={task.source_image_url}
+            alt="Source image"
+            className="absolute left-2 top-2 z-[2] size-10 rounded-md border border-app-border object-cover"
+          />
+        ) : null}
+
         {task.status === "queued" ? (
           <div className={EMPTY_SLOT_CLASS}>
             <div>

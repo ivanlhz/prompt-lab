@@ -38,6 +38,7 @@ export default function VideoStudio() {
     reuseSettings,
     announcement,
     budget,
+    imageInput,
   } = useVideoStudio();
 
   const durationChoice = models.durationOptions(spec);
@@ -95,6 +96,7 @@ export default function VideoStudio() {
               ctaDisabled={ctaDisabled}
               ctaLabel={ctaLabel}
               ctaReason={ctaReason}
+              imageInput={imageInput}
               onSubmit={submitTask}
             />
           </div>
