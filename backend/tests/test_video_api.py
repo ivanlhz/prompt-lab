@@ -163,7 +163,12 @@ async def test_create_task_cost_guard_exceeded_no_llama_api_ni_crea_fila(client,
         },
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"]["code"] == "cost_guard_exceeded"
+    detail = resp.json()["detail"]
+    assert detail["code"] == "cost_guard_exceeded"
+    # Claves consumidas literalmente por el frontend (F-019): deben ser planas,
+    # no anidadas dentro de otro objeto.
+    assert detail["context"]["cost_usd"] == pytest.approx(0.20)
+    assert detail["context"]["effective_ceiling_usd"] == 0.01
 
     listing = await client.get("/api/video/tasks")
     assert listing.json()["total"] == 0
@@ -185,7 +190,11 @@ async def test_create_task_daily_budget_exceeded_no_llama_api_ni_crea_fila(clien
         },
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"]["code"] == "daily_budget_exceeded"
+    detail = resp.json()["detail"]
+    assert detail["code"] == "daily_budget_exceeded"
+    # Claves consumidas literalmente por el frontend (F-019).
+    assert detail["context"]["budget_usd"] == 0.01
+    assert detail["context"]["remaining_usd"] == pytest.approx(0.01)
 
     listing = await client.get("/api/video/tasks")
     assert listing.json()["total"] == 0

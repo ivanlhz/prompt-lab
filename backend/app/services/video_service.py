@@ -385,21 +385,35 @@ async def create_task(db: AsyncSession, body: VideoTaskCreate) -> VideoTaskRead:
 
     guard = _cost_guard(cost, body.max_cost_usd)
     if guard.would_block:
+        # context.cost_usd / context.effective_ceiling_usd are consumed as-is by
+        # the frontend (F-019) to render the guard message; keep them flat, not
+        # nested inside cost_estimate.
         raise VideoError(
             guard.block_code or "cost_guard_exceeded",
             guard.warning or "Cost guard blocked this generation.",
-            {"cost_estimate": cost, "effective_ceiling_usd": guard.effective_ceiling_usd},
+            {
+                "cost_usd": cost.get("cost_usd"),
+                "effective_ceiling_usd": guard.effective_ceiling_usd,
+                "cost_estimate": cost,
+            },
         )
 
     spent_usd, _count = await _budget_totals(db)
     cost_usd = cost.get("cost_usd") or 0.0
     budget_usd = settings.VIDEO_DAILY_BUDGET_USD
     if (spent_usd + cost_usd) > budget_usd:
+        # context.budget_usd / context.remaining_usd are consumed as-is by the
+        # frontend (F-019); remaining_usd matches the definition used in
+        # VideoEstimateBudget (budget minus what was already spent today).
         raise VideoError(
             "daily_budget_exceeded",
             f"Daily budget of ${budget_usd:.2f} would be exceeded "
             f"(already spent ${spent_usd:.2f} + this ${cost_usd:.2f}).",
-            {"spent_usd": spent_usd, "budget_usd": budget_usd},
+            {
+                "budget_usd": budget_usd,
+                "remaining_usd": round(budget_usd - spent_usd, 6),
+                "spent_usd": spent_usd,
+            },
         )
 
     now = _now()
