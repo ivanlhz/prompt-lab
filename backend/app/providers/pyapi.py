@@ -1,8 +1,5 @@
 import base64
 import asyncio
-import hashlib
-import mimetypes
-import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -10,6 +7,7 @@ import httpx
 
 from app.config import settings
 from app.providers.base import ImageProvider, ProviderConfig, ProviderResult
+from app.services.public_url_service import upload_to_cloudinary
 
 
 class PyApiProvider(ImageProvider):
@@ -40,48 +38,6 @@ class PyApiProvider(ImageProvider):
     def _to_base64(self, image_path: Path) -> str:
         raw = image_path.read_bytes()
         return base64.b64encode(raw).decode("ascii")
-
-    async def _upload_to_cloudinary(self, image_path: Path) -> str:
-        cloud_name = settings.CLOUDINARY_CLOUD_NAME
-        api_key = settings.CLOUDINARY_API_KEY
-        api_secret = settings.CLOUDINARY_API_SECRET
-        folder = settings.CLOUDINARY_FOLDER.strip()
-
-        if not (cloud_name and api_key and api_secret):
-            raise RuntimeError("Cloudinary credentials are not configured")
-
-        timestamp = str(int(time.time()))
-        signature_params = {"timestamp": timestamp}
-        if folder:
-            signature_params["folder"] = folder
-        sign_payload = "&".join(
-            f"{k}={signature_params[k]}" for k in sorted(signature_params.keys())
-        )
-        signature = hashlib.sha1(f"{sign_payload}{api_secret}".encode("utf-8")).hexdigest()
-
-        mime_type = mimetypes.guess_type(image_path.name)[0] or "application/octet-stream"
-        upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
-        with image_path.open("rb") as image_file:
-            files = {"file": (image_path.name, image_file, mime_type)}
-            data = {
-                "api_key": api_key,
-                "timestamp": timestamp,
-                "signature": signature,
-            }
-            if folder:
-                data["folder"] = folder
-
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                resp = await client.post(upload_url, data=data, files=files)
-                if not resp.is_success:
-                    raise RuntimeError(
-                        f"Cloudinary upload failed: {resp.status_code} {resp.text[:500]}"
-                    )
-                payload = resp.json()
-                secure_url = payload.get("secure_url")
-                if not secure_url:
-                    raise RuntimeError("Cloudinary upload returned no secure_url")
-                return secure_url
 
     async def _upload_ephemeral_resource(self, image_path: Path) -> str:
         file_name = image_path.name
@@ -119,7 +75,7 @@ class PyApiProvider(ImageProvider):
 
     async def _get_public_reference_url(self, image_path: Path) -> str:
         if settings.cloudinary_enabled:
-            return await self._upload_to_cloudinary(image_path)
+            return await upload_to_cloudinary(image_path)
         return await self._upload_ephemeral_resource(image_path)
 
     async def _submit_task(self, payload: dict) -> str:
