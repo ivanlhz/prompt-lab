@@ -19,6 +19,7 @@ _SECRET_FIELDS = {
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "PYAPI_API_KEY",
+    "FAL_KEY",
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
 }
@@ -28,6 +29,7 @@ _EXPOSED_FIELDS = [
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "PYAPI_API_KEY",
+    "FAL_KEY",
     "GEMINI_API_BASE_URL",
     "PYAPI_BASE_URL",
     "DATA_DIR",
@@ -48,6 +50,7 @@ class SettingsResponse(BaseModel):
     GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
     PYAPI_API_KEY: str = ""
+    FAL_KEY: str = ""
     GEMINI_API_BASE_URL: str = ""
     PYAPI_BASE_URL: str = ""
     DATA_DIR: str = ""
@@ -61,6 +64,7 @@ class SettingsUpdate(BaseModel):
     GEMINI_API_KEY: str | None = None
     OPENAI_API_KEY: str | None = None
     PYAPI_API_KEY: str | None = None
+    FAL_KEY: str | None = None
     GEMINI_API_BASE_URL: str | None = None
     PYAPI_BASE_URL: str | None = None
     DATA_DIR: str | None = None
@@ -76,6 +80,7 @@ def _read_current() -> SettingsResponse:
         GEMINI_API_KEY=settings.GEMINI_API_KEY,
         OPENAI_API_KEY=settings.OPENAI_API_KEY,
         PYAPI_API_KEY=settings.PYAPI_API_KEY,
+        FAL_KEY=settings.FAL_KEY,
         GEMINI_API_BASE_URL=settings.GEMINI_API_BASE_URL,
         PYAPI_BASE_URL=settings.PYAPI_BASE_URL,
         DATA_DIR=str(settings.DATA_DIR),

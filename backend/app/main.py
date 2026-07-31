@@ -11,13 +11,15 @@ from app.providers.gemini import GeminiProvider
 from app.providers.openai import OpenAIProvider
 from app.providers.pyapi import PyApiProvider
 from app.providers.registry import ProviderRegistry
-from app.routers import experiments, settings as settings_router, trials
+from app.routers import experiments, settings as settings_router, trials, video
+from app.services import video_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Init DB
     settings.experiments_dir.mkdir(parents=True, exist_ok=True)
+    settings.videos_dir.mkdir(parents=True, exist_ok=True)
     await init_db()
 
     # Register providers
@@ -28,7 +30,11 @@ async def lifespan(app: FastAPI):
     if settings.pyapi_api_key:
         ProviderRegistry.register(PyApiProvider())
 
+    await video_worker.start()
+
     yield
+
+    await video_worker.stop()
 
 
 app = FastAPI(title="Prompt Lab", lifespan=lifespan)
@@ -43,6 +49,7 @@ app.add_middleware(
 app.include_router(experiments.router)
 app.include_router(trials.router)
 app.include_router(settings_router.router)
+app.include_router(video.router)
 
 
 @app.get("/api/providers")
