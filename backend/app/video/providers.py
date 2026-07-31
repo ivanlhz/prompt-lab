@@ -12,6 +12,11 @@ contrato de validacion y deben versionarse junto al codigo que los aplica.
 
 Enums verificados el 2026-07-31 (docs oficiales de Gemini, fal.ai y PiAPI). No
 inventar valores nuevos sin volver a verificar contra la fuente.
+
+Regla: cualquier cadena que pueda salir por la API (normalization_notes,
+mensajes de RuntimeError que video_service.py envuelve en VideoError) va en
+ingles. El resto del backend ya habla ingles de cara al frontend; solo los
+comentarios y docstrings internos siguen en castellano.
 """
 
 from __future__ import annotations
@@ -501,16 +506,16 @@ def resolve_provider_and_model(
     chosen_provider = (provider or DEFAULT_PROVIDER).strip().lower()
     if chosen_provider not in VIDEO_MODELS:
         raise RuntimeError(
-            f"Provider de video desconocido: '{chosen_provider}'. "
-            f"Usa: {', '.join(VIDEO_MODELS)}"
+            f"Unknown video provider: '{chosen_provider}'. "
+            f"Use: {', '.join(VIDEO_MODELS)}"
         )
 
     models = VIDEO_MODELS[chosen_provider]
     chosen_model = model or VIDEO_PROVIDERS[chosen_provider]["default_model"]
     if chosen_model not in models:
         raise RuntimeError(
-            f"Modelo '{chosen_model}' no pertenece al provider '{chosen_provider}'. "
-            f"Modelos validos: {', '.join(models)}"
+            f"Model '{chosen_model}' does not belong to provider '{chosen_provider}'. "
+            f"Valid models: {', '.join(models)}"
         )
 
     return chosen_provider, models[chosen_model]
@@ -535,8 +540,8 @@ def _round_up_duration(spec: VideoModelSpec, duration: int, notes: list[str]) ->
         candidates = [v for v in valid if v >= duration]
         new_duration = min(candidates) if candidates else max(valid)
         notes.append(
-            f"Duracion {duration}s no admitida por {spec.model_id}, ajustada a "
-            f"{new_duration}s (valores validos: {', '.join(str(v) for v in valid)})."
+            f"Duration {duration}s is not supported by {spec.model_id}, adjusted to "
+            f"{new_duration}s (valid values: {', '.join(str(v) for v in valid)})."
         )
         return new_duration
 
@@ -546,8 +551,8 @@ def _round_up_duration(spec: VideoModelSpec, duration: int, notes: list[str]) ->
             return duration
         new_duration = min(max(duration, lo), hi)
         notes.append(
-            f"Duracion {duration}s fuera de rango para {spec.model_id}, ajustada a "
-            f"{new_duration}s (rango valido: {lo}-{hi}s)."
+            f"Duration {duration}s is out of range for {spec.model_id}, adjusted to "
+            f"{new_duration}s (valid range: {lo}-{hi}s)."
         )
         return new_duration
 
@@ -588,8 +593,8 @@ def normalize_params(
     # 2. Resolucion invalida: error explicito (nunca se normaliza en silencio).
     if resolution not in spec.resolutions:
         raise RuntimeError(
-            f"Resolucion '{resolution}' no valida para {spec.provider}/{spec.model_id}. "
-            f"Validas: {', '.join(spec.resolutions)}"
+            f"Resolution '{resolution}' is not valid for {spec.provider}/{spec.model_id}. "
+            f"Valid: {', '.join(spec.resolutions)}"
         )
 
     # 3. Duracion invalida: redondeo hacia arriba, clamp, nota.
@@ -602,7 +607,7 @@ def normalize_params(
         and duration != spec.forced_duration_value
     ):
         notes.append(
-            f"Resolucion '{resolution}' en {spec.model_id} requiere "
+            f"Resolution '{resolution}' on {spec.model_id} requires "
             f"{spec.forced_duration_value}s: duration {duration}s -> "
             f"{spec.forced_duration_value}s."
         )
@@ -611,30 +616,30 @@ def normalize_params(
     # 5. fal: duraciones > 10s exigen fps=25 y resolution='1080p'.
     if spec.provider == "fal" and duration > 10:
         if fps != 25:
-            notes.append(f"fal exige fps=25 para duraciones >10s: fps {fps} -> 25.")
+            notes.append(f"fal requires fps=25 for durations >10s: fps {fps} -> 25.")
             fps = 25
         if resolution != "1080p":
             notes.append(
-                f"fal exige resolution='1080p' para duraciones >10s: "
+                f"fal requires resolution='1080p' for durations >10s: "
                 f"resolution '{resolution}' -> '1080p'."
             )
             resolution = "1080p"
 
     # 6. audio_mode == "always": forzado a True.
     if spec.audio_mode == "always" and audio is not True:
-        notes.append(f"{spec.model_id} genera audio siempre: audio forzado a True.")
+        notes.append(f"{spec.model_id} always generates audio: audio forced to True.")
         audio = True
 
     # 7. image_url presente: valida i2v y ruta local.
     if image_url:
         if not spec.supports_i2v:
             raise RuntimeError(
-                f"{spec.provider}/{spec.model_id} no soporta imagen a video (i2v)."
+                f"{spec.provider}/{spec.model_id} does not support image-to-video (i2v)."
             )
         if _is_local_path(image_url) and not spec.accepts_local_image:
             raise RuntimeError(
-                f"{spec.provider}/{spec.model_id} no acepta rutas locales en image_url, "
-                f"usa una URL publica."
+                f"{spec.provider}/{spec.model_id} does not accept local paths in "
+                f"image_url, use a public URL instead."
             )
 
     params = {

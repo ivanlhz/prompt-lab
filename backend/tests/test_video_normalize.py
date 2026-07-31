@@ -1,7 +1,10 @@
 """Tests de app.video.providers: resolucion de provider/modelo y normalize_params.
 
 Portado de image-mcp/tests/test_video_normalize.py (ver seccion 4.1 punto 14
-de docs/VIDEO_TEAM_PLAN.md), solo con los imports adaptados a app.video.
+de docs/VIDEO_TEAM_PLAN.md), con los imports adaptados a app.video y las
+aserciones de contenido de las notas ampliadas para fijar en ingles (review
+del techlead sobre F-018: normalization_notes es una cadena que el frontend
+pinta tal cual, no puede quedar en castellano).
 """
 
 from __future__ import annotations
@@ -73,6 +76,7 @@ def test_duracion_5_en_veo_se_redondea_a_6_con_nota():
     )
     assert params["duration"] == 6
     assert any("6s" in n for n in notes)
+    assert any(n.startswith("Duration") for n in notes)
 
 
 def test_duracion_5_en_fal_se_redondea_a_6_con_nota():
@@ -117,6 +121,7 @@ def test_resolucion_invalida_en_fal_lanza_error_con_lista_de_validas():
     assert "1080p" in message
     assert "1440p" in message
     assert "2160p" in message
+    assert message.startswith("Resolution")
 
 
 def test_1080p_en_veo_fuerza_duracion_a_8():
@@ -127,6 +132,7 @@ def test_1080p_en_veo_fuerza_duracion_a_8():
     assert params["resolution"] == "1080p"
     assert params["duration"] == 8
     assert any("8s" in n for n in notes)
+    assert any(n.startswith("Resolution") for n in notes)
 
 
 # --------------------------------------------------------------------------- #
@@ -143,6 +149,7 @@ def test_fal_duracion_mayor_a_10_fuerza_fps_y_1080p():
     assert params["fps"] == 25
     assert params["resolution"] == "1080p"
     assert len(notes) == 2  # una nota por fps, otra por resolution
+    assert all(n.startswith("fal requires") for n in notes)
 
 
 # --------------------------------------------------------------------------- #
@@ -157,6 +164,7 @@ def test_audio_false_en_veo_se_fuerza_a_true_con_nota():
     )
     assert params["audio"] is True
     assert any("audio" in n.lower() for n in notes)
+    assert any("always generates audio" in n for n in notes)
 
 
 def test_audio_optional_no_se_toca_en_fal():
@@ -175,7 +183,7 @@ def test_audio_optional_no_se_toca_en_fal():
 
 def test_image_url_en_modelo_sin_i2v_lanza_error():
     ltx2 = VIDEO_MODELS["fal"]["fal-ai/ltx-2/text-to-video/fast"]
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="does not support image-to-video"):
         normalize_params(
             ltx2, duration=None, resolution=None, aspect_ratio=None, audio=None,
             fps=None, image_url="https://example.com/a.png",
