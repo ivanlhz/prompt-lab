@@ -1,5 +1,5 @@
 import { formatUsd } from "../../lib/utils";
-import { costGuardBlockedMessage, dailyBudgetBlockedMessage } from "../../lib/videoMicrocopy";
+import { costGuardBlockedMessage, dailyBudgetBlockedMessage, videoErrorMessage } from "../../lib/videoMicrocopy";
 import type { VideoEstimateResponse } from "../../types/video";
 
 export type CostEstimateVisualState = "idle" | "estimating" | "ok" | "warning" | "blocked";
@@ -28,7 +28,13 @@ export default function CostEstimate({ state, estimate, errorMessage }: Props) {
 
   const blockedMessages: string[] = [];
   if (guard?.would_block) {
-    blockedMessages.push(costGuardBlockedMessage(cost?.cost_usd ?? 0, guard.effective_ceiling_usd));
+    // Sin tarifa (cost_usd null) el guardarrail bloquea igual (contrato 1.6.3) pero no hay
+    // cifra real que citar: se reutiliza el mismo texto que el aviso no_pricing.
+    blockedMessages.push(
+      cost?.cost_usd != null
+        ? costGuardBlockedMessage(cost.cost_usd, guard.effective_ceiling_usd)
+        : videoErrorMessage("no_pricing")
+    );
   }
   if (budget?.would_exceed) {
     blockedMessages.push(dailyBudgetBlockedMessage(budget.budget_usd, budget.remaining_usd));
@@ -40,7 +46,7 @@ export default function CostEstimate({ state, estimate, errorMessage }: Props) {
   const showBudgetLine =
     budget != null &&
     !budget.would_exceed &&
-    cost != null &&
+    cost?.cost_usd != null &&
     budget.remaining_usd > 0 &&
     cost.cost_usd / budget.remaining_usd > 0.25;
 
@@ -49,10 +55,10 @@ export default function CostEstimate({ state, estimate, errorMessage }: Props) {
       <div className="flex items-baseline gap-2">
         <span
           className={`text-3xl font-semibold tabular-nums ${
-            cost == null ? "text-app-subtext" : "text-app-text"
+            cost?.cost_usd == null ? "text-app-subtext" : "text-app-text"
           } ${state === "estimating" ? "opacity-60" : ""}`}
         >
-          {cost != null ? formatUsd(cost.cost_usd) : "$--.--"}
+          {cost?.cost_usd != null ? formatUsd(cost.cost_usd) : "$--.--"}
         </span>
         {state === "estimating" ? (
           <span
@@ -65,8 +71,10 @@ export default function CostEstimate({ state, estimate, errorMessage }: Props) {
 
       {cost ? (
         <p className="mt-1 text-xs tabular-nums text-app-subtext">
-          {formatUsd(cost.price_per_second ?? 0)}/s x {cost.duration_seconds}s &middot; {cost.resolution} &middot;{" "}
-          {cost.audio ? "audio on" : "no audio"}
+          {cost.price_per_second != null
+            ? `${formatUsd(cost.price_per_second)}/s x ${cost.duration_seconds}s`
+            : "no rate"}{" "}
+          &middot; {cost.resolution} &middot; {cost.audio ? "audio on" : "no audio"}
         </p>
       ) : (
         <p className="mt-1 text-xs text-app-subtext">Pick a model to see the price.</p>
@@ -97,7 +105,7 @@ export default function CostEstimate({ state, estimate, errorMessage }: Props) {
         </div>
       ) : null}
 
-      {showBudgetLine && budget && cost ? (
+      {showBudgetLine && budget && cost?.cost_usd != null ? (
         <p className="mt-2 text-xs tabular-nums text-app-subtext">
           Uses {formatUsd(cost.cost_usd)} of the {formatUsd(budget.remaining_usd)} left today.
         </p>

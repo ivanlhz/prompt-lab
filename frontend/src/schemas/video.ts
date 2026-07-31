@@ -63,17 +63,30 @@ export const videoModelsResponseSchema = z.object({
   providers: z.array(videoProviderInfoSchema),
 });
 
-export const videoEstimateParamsSchema = z.object({
+/**
+ * `params` tiene dos formas distintas en el contrato (medido en vivo contra el
+ * backend real): el estimate devuelve `negative_prompt` dentro de `params`,
+ * pero VideoTaskRead (POST /tasks y GET /tasks) lo manda como campo de primer
+ * nivel y `params` NO lo incluye. videoTaskParamsSchema es la forma comun
+ * (duration/resolution/aspect_ratio/audio/fps); videoEstimateParamsSchema la
+ * extiende solo para el estimate.
+ */
+export const videoTaskParamsSchema = z.object({
   duration: z.number(),
   resolution: z.string(),
   aspect_ratio: z.string(),
   audio: z.boolean(),
   fps: z.number().nullable(),
+});
+
+export const videoEstimateParamsSchema = videoTaskParamsSchema.extend({
   negative_prompt: z.string().nullable(),
 });
 
 export const videoCostEstimateSchema = z.object({
-  cost_usd: z.number(),
+  // Null cuando la resolucion no tiene tarifa publicada (unpriced_resolutions,
+  // code no_pricing): contrato seccion 3.2.
+  cost_usd: z.number().nullable(),
   currency: z.string(),
   is_estimate: z.boolean(),
   price_per_second: z.number().nullable(),
@@ -112,7 +125,7 @@ export const videoEstimateResponseSchema = z.object({
 });
 
 export const videoCostActualSchema = z.object({
-  cost_usd: z.number(),
+  cost_usd: z.number().nullable(),
   is_estimate: z.boolean(),
   source: z.string(),
   points: z.number().optional(),
@@ -128,7 +141,7 @@ export const videoTaskReadSchema = z.object({
   title: z.string().nullable(),
   prompt: z.string(),
   negative_prompt: z.string().nullable(),
-  params: videoEstimateParamsSchema,
+  params: videoTaskParamsSchema,
   normalization_notes: z.array(z.string()),
   cost_estimate: videoCostEstimateSchema,
   cost_actual: videoCostActualSchema.nullable(),

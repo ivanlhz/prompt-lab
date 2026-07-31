@@ -77,17 +77,27 @@ export interface VideoEstimateRequest {
   max_cost_usd: number | null;
 }
 
-export interface VideoEstimateParams {
+/**
+ * `params` tiene dos formas distintas en el contrato (medido en vivo contra el
+ * backend real): el estimate devuelve `negative_prompt` dentro de `params`,
+ * pero VideoTaskRead (POST /tasks y GET /tasks) lo manda como campo de primer
+ * nivel y `params` NO lo incluye. VideoTaskParams es la forma comun.
+ */
+export interface VideoTaskParams {
   duration: number;
   resolution: string;
   aspect_ratio: string;
   audio: boolean;
   fps: number | null;
+}
+
+export interface VideoEstimateParams extends VideoTaskParams {
   negative_prompt: string | null;
 }
 
 export interface VideoCostEstimate {
-  cost_usd: number;
+  /** Null cuando la resolucion no tiene tarifa publicada (unpriced_resolutions, code no_pricing). */
+  cost_usd: number | null;
   currency: string;
   is_estimate: boolean;
   price_per_second: number | null;
@@ -130,7 +140,7 @@ export interface VideoTaskCreate extends VideoEstimateRequest {
 }
 
 export interface VideoCostActual {
-  cost_usd: number;
+  cost_usd: number | null;
   is_estimate: boolean;
   source: string;
   points?: number;
@@ -146,7 +156,7 @@ export interface VideoTaskRead {
   title: string | null;
   prompt: string;
   negative_prompt: string | null;
-  params: VideoEstimateParams;
+  params: VideoTaskParams;
   normalization_notes: string[];
   cost_estimate: VideoCostEstimate;
   cost_actual: VideoCostActual | null;

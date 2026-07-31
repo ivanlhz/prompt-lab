@@ -222,20 +222,29 @@ export default function VideoTaskCard({
           <>
             <span
               className={
+                task.cost_actual.cost_usd != null &&
+                task.cost_estimate.cost_usd != null &&
                 task.cost_actual.cost_usd > task.cost_estimate.cost_usd
                   ? "font-medium text-amber-300"
                   : "font-medium text-app-text"
               }
             >
-              {formatUsd(task.cost_actual.cost_usd)}
+              {task.cost_actual.cost_usd != null ? formatUsd(task.cost_actual.cost_usd) : "--"}
             </span>{" "}
-            <span className="text-app-subtext">est. {formatUsd(task.cost_estimate.cost_usd)}</span>
+            <span className="text-app-subtext">
+              est. {task.cost_estimate.cost_usd != null ? formatUsd(task.cost_estimate.cost_usd) : "--"}
+            </span>
           </>
         ) : (
-          <span className="text-app-subtext">Est. {formatUsd(task.cost_estimate.cost_usd)}</span>
+          <span className="text-app-subtext">
+            Est. {task.cost_estimate.cost_usd != null ? formatUsd(task.cost_estimate.cost_usd) : "--"}
+          </span>
         )}
       </p>
-      {task.cost_actual && task.cost_actual.cost_usd > task.cost_estimate.cost_usd ? (
+      {task.cost_actual &&
+      task.cost_actual.cost_usd != null &&
+      task.cost_estimate.cost_usd != null &&
+      task.cost_actual.cost_usd > task.cost_estimate.cost_usd ? (
         <p className="text-[11px] text-amber-300">The provider billed more than the estimate.</p>
       ) : null}
 
