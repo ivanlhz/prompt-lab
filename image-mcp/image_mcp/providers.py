@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -146,17 +147,61 @@ OPENAI_MODELS = ["gpt-image-2", "gpt-image-1"]
 
 _OPENAI_SIZES = {"1024x1024", "1536x1024", "1024x1536", "auto"}
 
+# gpt-image-2 acepta resoluciones arbitrarias "ANCHOxALTO": ambos lados multiplos
+# de 16, relacion de aspecto entre 1:3 y 3:1 y un presupuesto de pixeles/lado
+# equivalente a 3840x2160. gpt-image-1 solo admite las tres medidas estandar.
+_OPENAI_MAX_EDGE = 3840
+_OPENAI_MAX_PIXELS = 3840 * 2160
+_OPENAI_CUSTOM_SIZE_RE = re.compile(r"^(\d{2,5})x(\d{2,5})$")
 
-def _normalize_openai_size(image_size: str | None, aspect_ratio: str | None) -> str:
+
+def _supports_custom_size(model: str | None) -> bool:
+    return str(model or "").strip().lower().startswith("gpt-image-2")
+
+
+def _validate_openai_custom_size(width: int, height: int) -> None:
+    if width % 16 or height % 16:
+        raise RuntimeError(
+            f"gpt-image-2 requiere lados multiplos de 16 (recibido {width}x{height})"
+        )
+    if not (1 / 3) <= width / height <= 3:
+        raise RuntimeError(
+            f"gpt-image-2 requiere una relacion de aspecto entre 1:3 y 3:1 "
+            f"(recibido {width}x{height})"
+        )
+    if max(width, height) > _OPENAI_MAX_EDGE or width * height > _OPENAI_MAX_PIXELS:
+        raise RuntimeError(
+            f"gpt-image-2 no admite {width}x{height}: excede el limite de "
+            f"{_OPENAI_MAX_EDGE}px por lado / {_OPENAI_MAX_PIXELS} pixeles"
+        )
+
+
+def _normalize_openai_size(
+    image_size: str | None,
+    aspect_ratio: str | None,
+    model: str | None = None,
+) -> str:
     v = str(image_size or "").strip().lower()
+    custom = _OPENAI_CUSTOM_SIZE_RE.match(v)
     if v in _OPENAI_SIZES:
         size = v
+    elif custom:
+        width, height = int(custom.group(1)), int(custom.group(2))
+        if not _supports_custom_size(model):
+            raise RuntimeError(
+                f"El modelo {model or '(sin modelo)'} solo admite "
+                f"1024x1024, 1536x1024, 1024x1536 o auto (recibido {v})"
+            )
+        _validate_openai_custom_size(width, height)
+        size = f"{width}x{height}"
     elif v in ("1k", "1024", "square", "1:1"):
         size = "1024x1024"
     elif v in ("portrait", "9:16"):
         size = "1024x1536"
     elif v in ("landscape", "16:9"):
         size = "1536x1024"
+    elif v == "4:5" and _supports_custom_size(model):
+        size = "2048x2560"
     else:
         size = "auto"
 
@@ -168,6 +213,9 @@ def _normalize_openai_size(image_size: str | None, aspect_ratio: str | None) -> 
             size = "1536x1024"
         elif a in ("9:16", "portrait"):
             size = "1024x1536"
+        # 4:5 no tiene equivalente estandar: solo gpt-image-2.
+        elif a == "4:5" and _supports_custom_size(model):
+            size = "2048x2560"
     return size
 
 
@@ -199,7 +247,9 @@ async def generate_openai(
 
     client = OpenAI(api_key=config.OPENAI_API_KEY)
 
-    params: dict[str, Any] = {"size": _normalize_openai_size(image_size, aspect_ratio)}
+    params: dict[str, Any] = {
+        "size": _normalize_openai_size(image_size, aspect_ratio, model)
+    }
     out_fmt = _normalize_output_format(output_format)
     params["output_format"] = out_fmt
     if quality:
@@ -268,6 +318,11 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_quality": "high",               # máxima calidad por defecto
         "supports_edit": True,
         "params": ["image_size", "aspect_ratio", "quality", "background", "output_format"],
-        "notes": "gpt-image. size: 1024x1024|1536x1024|1024x1536|auto. quality: low|medium|high|auto.",
+        "notes": (
+            "gpt-image. size: 1024x1024|1536x1024|1024x1536|auto. "
+            "gpt-image-2 ademas acepta ANCHOxALTO libre (lados multiplos de 16, "
+            "aspecto 1:3..3:1), p.ej. 2048x2560 para 4:5. "
+            "quality: low|medium|high|auto."
+        ),
     },
 }

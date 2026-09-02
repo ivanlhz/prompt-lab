@@ -145,7 +145,7 @@ Claude elegirá la herramienta adecuada. Las imágenes se guardan en
 | `provider` | ambos | `gemini` · `openai`. | `gemini` |
 | `model` | ambos | Ver "Modelos" abajo. Si se omite → **modelo recomendado (el mejor)**. | mejor del provider |
 | `aspect_ratio` | ambos | `1:1`, `4:5`, `16:9`, `9:16`… | gemini `1:1` |
-| `image_size` | ambos | Gemini: `1K`/`2K`/`4K`. OpenAI: `1024x1024`/`1536x1024`/`1024x1536`/`auto`. | gemini `2K`, openai `1024x1024` |
+| `image_size` | ambos | Gemini: `1K`/`2K`/`4K`. OpenAI: `1024x1024`/`1536x1024`/`1024x1536`/`auto`; `gpt-image-2` acepta además cualquier `ANCHOxALTO` con lados múltiplos de 16 y aspecto 1:3–3:1, p.ej. `2048x2560` (4:5). | gemini `2K`, openai `1024x1024` |
 | `quality` | OpenAI | `low`/`medium`/`high`/`auto`. | `high` |
 | `background` | OpenAI | `transparent`/`opaque`/`auto`. | — |
 | `output_format` | OpenAI | `png`/`jpeg`/`webp`. | `png` |

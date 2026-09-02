@@ -228,6 +228,8 @@ async def generate_image(
             según el destino (p.ej. '4:5' o '9:16' para redes sociales).
         image_size: gemini '1K'/'2K'/'4K' (default '2K'); openai
             '1024x1024'/'1536x1024'/'1024x1536'/'auto' (default '1024x1024').
+            gpt-image-2 acepta además cualquier 'ANCHOxALTO' con lados múltiplos
+            de 16 y aspecto entre 1:3 y 3:1, p.ej. '2048x2560' (4:5).
         quality: solo OpenAI: 'low'|'medium'|'high'|'auto' (default 'high').
         background: solo OpenAI: 'transparent'|'opaque'|'auto'.
         output_format: solo OpenAI: 'png'|'jpeg'|'webp'.

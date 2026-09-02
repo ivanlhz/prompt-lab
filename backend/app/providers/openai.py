@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,6 +12,15 @@ from app.providers.base import ImageProvider, ProviderConfig, ProviderResult
 _OPENAI_SIZE = Literal["1024x1024", "1536x1024", "1024x1536", "auto"]
 _OPENAI_OUTPUT_FORMAT = Literal["png", "jpeg", "webp"]
 
+_STANDARD_SIZES = frozenset({"1024x1024", "1536x1024", "1024x1536", "auto"})
+
+# gpt-image-2 acepta resoluciones arbitrarias "ANCHOxALTO": ambos lados multiplos
+# de 16, relacion de aspecto entre 1:3 y 3:1 y un presupuesto de pixeles/lado
+# equivalente a 3840x2160. gpt-image-1 solo admite las tres medidas estandar.
+_MAX_EDGE = 3840
+_MAX_PIXELS = 3840 * 2160
+_CUSTOM_SIZE_RE = re.compile(r"^(\d{2,5})x(\d{2,5})$")
+
 
 def _normalize_output_format(value: Any) -> str:
     v = str(value or "").strip().lower()
@@ -21,10 +31,44 @@ def _normalize_output_format(value: Any) -> str:
     return "png"
 
 
-def _normalize_size(value: Any) -> str:
+def supports_custom_size(model: Any) -> bool:
+    """gpt-image-2 (y sus snapshots) admiten resoluciones arbitrarias."""
+    return str(model or "").strip().lower().startswith("gpt-image-2")
+
+
+def _validate_custom_size(width: int, height: int) -> None:
+    if width % 16 or height % 16:
+        raise RuntimeError(
+            f"gpt-image-2 requiere lados multiplos de 16 (recibido {width}x{height})"
+        )
+    ratio = width / height
+    if not (1 / 3) <= ratio <= 3:
+        raise RuntimeError(
+            f"gpt-image-2 requiere una relacion de aspecto entre 1:3 y 3:1 "
+            f"(recibido {width}x{height})"
+        )
+    if max(width, height) > _MAX_EDGE or width * height > _MAX_PIXELS:
+        raise RuntimeError(
+            f"gpt-image-2 no admite {width}x{height}: excede el limite de "
+            f"{_MAX_EDGE}px por lado / {_MAX_PIXELS} pixeles"
+        )
+
+
+def _normalize_size(value: Any, model: Any = "") -> str:
     v = str(value or "").strip().lower()
-    if v in ("1024x1024", "1536x1024", "1024x1536", "auto"):
+    if v in _STANDARD_SIZES:
         return v
+
+    match = _CUSTOM_SIZE_RE.match(v)
+    if match:
+        width, height = int(match.group(1)), int(match.group(2))
+        if not supports_custom_size(model):
+            raise RuntimeError(
+                f"El modelo {model or '(sin modelo)'} solo admite "
+                f"1024x1024, 1536x1024, 1024x1536 o auto (recibido {v})"
+            )
+        _validate_custom_size(width, height)
+        return f"{width}x{height}"
 
     # Tolerate app-level presets seen in other providers.
     # - pyapi uses "1K" as default
@@ -36,11 +80,13 @@ def _normalize_size(value: Any) -> str:
         return "1536x1024"
     if v in ("square", "1:1"):
         return "1024x1024"
+    if v == "4:5" and supports_custom_size(model):
+        return "2048x2560"
 
     return "auto"
 
 
-def _size_from_aspect_ratio(value: Any) -> str | None:
+def _size_from_aspect_ratio(value: Any, model: Any = "") -> str | None:
     v = str(value or "").strip().lower()
     if v in ("1:1", "square"):
         return "1024x1024"
@@ -48,6 +94,9 @@ def _size_from_aspect_ratio(value: Any) -> str | None:
         return "1536x1024"
     if v in ("9:16", "portrait"):
         return "1024x1536"
+    # 4:5 no tiene equivalente entre las medidas estandar: solo gpt-image-2.
+    if v == "4:5" and supports_custom_size(model):
+        return "2048x2560"
     return None
 
 
@@ -68,9 +117,11 @@ class OpenAIProvider(ImageProvider):
 
         # normalized_params (portable across providers)
         normalized = config.normalized_params or {}
-        size = _normalize_size(normalized.get("image_size"))
+        size = _normalize_size(normalized.get("image_size"), config.model)
         if size == "auto":
-            inferred = _size_from_aspect_ratio(normalized.get("aspect_ratio"))
+            inferred = _size_from_aspect_ratio(
+                normalized.get("aspect_ratio"), config.model
+            )
             if inferred:
                 size = inferred
         params["size"] = size  # OpenAI supports "auto" as well

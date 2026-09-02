@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4"] as const;
+export const ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4", "4:5"] as const;
 
 export type ImageSizeOption = { label: string; value: string };
 
@@ -17,6 +17,12 @@ const OPENAI_IMAGE_SIZES: ImageSizeOption[] = [
   { label: "1024×1536 (Portrait)", value: "1024x1536" },
 ];
 
+/** gpt-image-2 admite resoluciones arbitrarias, no solo las tres estandar. */
+const GPT_IMAGE_2_SIZES: ImageSizeOption[] = [
+  ...OPENAI_IMAGE_SIZES,
+  { label: "2048×2560 (4:5)", value: "2048x2560" },
+];
+
 type DefaultImageSizeValue = (typeof DEFAULT_IMAGE_SIZES)[number]["value"];
 
 /** Which image sizes each model supports. Models not listed default to all sizes. */
@@ -27,22 +33,33 @@ export const MODEL_SUPPORTED_SIZES: Record<string, DefaultImageSizeValue[]> = {
 };
 
 export function getSizesForModel(model: string) {
-  if (model === "gpt-image-1" || model === "gpt-image-2") return OPENAI_IMAGE_SIZES;
+  if (model === "gpt-image-2") return GPT_IMAGE_2_SIZES;
+  if (model === "gpt-image-1") return OPENAI_IMAGE_SIZES;
   const supported = MODEL_SUPPORTED_SIZES[model];
   if (!supported) return DEFAULT_IMAGE_SIZES;
   return DEFAULT_IMAGE_SIZES.filter((s) => supported.includes(s.value));
 }
 
-/** Models that support aspect_ratio. Models not listed do NOT support it. */
-const MODELS_WITH_ASPECT_RATIO = new Set([
-  "gemini-3-pro-image-preview",
-  "gemini-3.1-flash-image-preview",
-  "gpt-image-1",
-  "gpt-image-2",
-]);
+type AspectRatio = (typeof ASPECT_RATIOS)[number];
+
+/**
+ * Which aspect ratios each model supports. Models not listed do NOT support
+ * aspect_ratio at all. gpt-image-1 solo tiene medidas estandar, asi que no
+ * puede materializar 4:5; gpt-image-2 la resuelve como 2048x2560.
+ */
+const MODEL_SUPPORTED_ASPECT_RATIOS: Record<string, readonly AspectRatio[]> = {
+  "gemini-3-pro-image-preview": ASPECT_RATIOS,
+  "gemini-3.1-flash-image-preview": ASPECT_RATIOS,
+  "gpt-image-1": ["1:1", "16:9", "9:16", "4:3", "3:4"],
+  "gpt-image-2": ASPECT_RATIOS,
+};
+
+export function getAspectRatiosForModel(model: string): readonly AspectRatio[] {
+  return MODEL_SUPPORTED_ASPECT_RATIOS[model] ?? [];
+}
 
 export function supportsAspectRatio(model: string): boolean {
-  return MODELS_WITH_ASPECT_RATIO.has(model);
+  return getAspectRatiosForModel(model).length > 0;
 }
 
 export const MAX_IMAGES_PER_PROMPT = 4;
