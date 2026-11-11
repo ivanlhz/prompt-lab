@@ -30,6 +30,8 @@ class ImageResult:
 # Orden por calidad (mejor primero). El primero es el default recomendado.
 GEMINI_MODELS = [
     "gemini-3-pro-image-preview",       # flagship: mejor calidad y texto
+    "gemini-3-pro-image",               # Pro estable (sin preview), misma calidad
+    "gemini-nano-banana-2.1",           # Nano Banana 2.1: barato y obedece bien el encuadre (probado 11/11/2026)
     "gemini-3.1-flash-image-preview",   # buen equilibrio calidad/velocidad
     "gemini-2.5-flash-image",           # más rápido/barato, calidad menor
 ]

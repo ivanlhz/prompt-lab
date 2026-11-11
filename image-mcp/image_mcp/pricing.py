@@ -25,7 +25,9 @@ PRICING: dict[str, dict[str, float]] = {
     "gpt-image-1": {"text_input": 5.0, "image_input": 10.0, "image_output": 40.0},
     # Gemini (image output por tokens; input barato)
     "gemini-3-pro-image-preview": {"text_input": 2.0, "image_input": 2.0, "image_output": 120.0},
+    "gemini-3-pro-image": {"text_input": 2.0, "image_input": 2.0, "image_output": 120.0},
     "gemini-3.1-flash-image-preview": {"text_input": 0.30, "image_input": 0.30, "image_output": 60.0},
+    "gemini-nano-banana-2.1": {"text_input": 1.50, "image_input": 1.50, "image_output": 30.0},
     "gemini-2.5-flash-image": {"text_input": 0.30, "image_input": 0.30, "image_output": 30.0},
 }
 

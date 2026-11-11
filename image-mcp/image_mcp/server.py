@@ -216,6 +216,7 @@ async def generate_image(
 
     RECOMENDACIÓN DE MODELO (elige siempre a conciencia, no el más barato):
     - gemini: 'gemini-3-pro-image-preview' (default, MEJOR calidad y texto),
+      'gemini-3-pro-image' (Pro estable), 'gemini-nano-banana-2.1' (Nano Banana 2.1, barato),
       'gemini-3.1-flash-image-preview' (equilibrio), 'gemini-2.5-flash-image' (rápido/barato).
     - openai: 'gpt-image-2' (default, recomendado), 'gpt-image-1'.
     Si NO especificas model/image_size/quality se usan los defaults de MÁXIMA calidad.

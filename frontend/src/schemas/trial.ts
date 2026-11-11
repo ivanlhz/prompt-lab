@@ -30,6 +30,8 @@ export const MODEL_SUPPORTED_SIZES: Record<string, DefaultImageSizeValue[]> = {
   "gemini-2.5-flash-image": ["1K"],
   "gemini-3-pro-image-preview": ["1K", "2K", "4K"],
   "gemini-3.1-flash-image-preview": ["1K", "2K", "4K"],
+  "gemini-3-pro-image": ["1K", "2K", "4K"],
+  "gemini-nano-banana-2.1": ["1K", "2K", "4K"],
 };
 
 export function getSizesForModel(model: string) {
@@ -50,6 +52,8 @@ type AspectRatio = (typeof ASPECT_RATIOS)[number];
 const MODEL_SUPPORTED_ASPECT_RATIOS: Record<string, readonly AspectRatio[]> = {
   "gemini-3-pro-image-preview": ASPECT_RATIOS,
   "gemini-3.1-flash-image-preview": ASPECT_RATIOS,
+  "gemini-3-pro-image": ASPECT_RATIOS,
+  "gemini-nano-banana-2.1": ASPECT_RATIOS,
   "gpt-image-1": ["1:1", "16:9", "9:16", "4:3", "3:4"],
   "gpt-image-2": ASPECT_RATIOS,
 };
