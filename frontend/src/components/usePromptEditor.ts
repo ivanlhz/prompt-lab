@@ -3,8 +3,8 @@ import { api } from "../api/client";
 import type { ProviderInfo, ReferenceCrop, TrialCreatePayload } from "../types";
 import {
   trialFormSchema,
-  ASPECT_RATIOS,
   MAX_IMAGES_PER_PROMPT,
+  getAspectRatiosForModel,
   getSizesForModel,
   supportsAspectRatio,
 } from "../schemas/trial";
@@ -52,15 +52,19 @@ export function usePromptEditor({
 
   const availableSizes = getSizesForModel(model);
   const hasAspectRatio = supportsAspectRatio(model);
+  const availableAspectRatios = getAspectRatiosForModel(model);
 
   useEffect(() => {
     if (imageSize && !availableSizes.some((s) => s.value === imageSize)) {
       setImageSize("");
     }
-    if (aspectRatio && !hasAspectRatio) {
+    if (
+      aspectRatio &&
+      !(availableAspectRatios as readonly string[]).includes(aspectRatio)
+    ) {
       setAspectRatio("");
     }
-  }, [model, availableSizes, imageSize, aspectRatio, hasAspectRatio]);
+  }, [model, availableSizes, imageSize, aspectRatio, availableAspectRatios]);
 
   const updatePrompt = (index: number, value: string) => {
     setPrompts((prev) => prev.map((p, i) => (i === index ? value : p)));
@@ -153,7 +157,7 @@ export function usePromptEditor({
   );
   const aspectOptions = [
     { value: "", label: "Auto" },
-    ...ASPECT_RATIOS.map((ar) => ({ value: ar, label: ar })),
+    ...availableAspectRatios.map((ar) => ({ value: ar, label: ar })),
   ];
   const sizeOptions = [
     { value: "", label: "Default" },
