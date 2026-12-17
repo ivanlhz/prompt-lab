@@ -1,0 +1,56 @@
+{
+  "project": "prompt-lab",
+  "branch": "feature/gemini-nano-banana-3",
+  "base": "main (0a2bc57)",
+  "features": [
+    {
+      "id": "PL-001",
+      "title": "Añadir gemini-nano-banana-3",
+      "description": "Como usuario de Prompt Lab quiero elegir el modelo gemini-nano-banana-3 (Nano Banana 3) en el proveedor gemini, con selector de proporción y tamaños correctos.",
+      "acceptance_criteria": [
+        "backend/app/providers/gemini.py incluye \"gemini-nano-banana-3\" en available_models.",
+        "frontend/src/schemas/trial.ts incluye \"gemini-nano-banana-3\" en MODELS_WITH_ASPECT_RATIO, de modo que supportsAspectRatio(\"gemini-nano-banana-3\") es true.",
+        "MODEL_SUPPORTED_SIZES incluye \"gemini-nano-banana-3\" con 1K, 2K, 4K y 8K (ver PL-002).",
+        "Los ids gemini-3-pro-image-preview y gemini-3.1-flash-image-preview siguen exactamente igual que en main."
+      ],
+      "how_to_test": "Test pytest que instancia GeminiProvider (sin llamar a la API) y comprueba que available_models contiene gemini-nano-banana-3 y los tres modelos previos. Revisión del diff de trial.ts. pnpm run build en el frontend."
+    },
+    {
+      "id": "PL-002",
+      "title": "Imágenes en 8K con gemini-nano-banana-3",
+      "description": "Como usuario quiero pedir imágenes en 8K con gemini-nano-banana-3. La doc oficial (https://ai.google.dev/gemini-api/docs/image-generation?generate-content=true, sección 'Generate images up to 8K resolution') indica image_size \"8K\" con K mayúscula, que las peticiones con \"8K\" requieren la versión v1beta y un timeout de cliente de 300 segundos o más.",
+      "acceptance_criteria": [
+        "El tipo de tamaños por defecto del frontend admite \"8K\" y DEFAULT_IMAGE_SIZES incluye { label: \"8k\", value: \"8K\" }.",
+        "8K solo se ofrece para gemini-nano-banana-3; los demás modelos Gemini conservan sus tamaños actuales (gemini-2.5-flash-image solo 1K; los dos preview y los modelos no listados 1K, 2K y 4K).",
+        "El cliente google-genai se crea con http_options que incluye api_version=\"v1beta\", conservando base_url si GEMINI_API_BASE_URL está definido.",
+        "El cliente google-genai usa un timeout de al menos 300000 milisegundos (HttpOptions.timeout está en milisegundos en google-genai 1.63.0).",
+        "El backend envía image_size \"8K\" tal cual en image_config cuando llega en normalized_params."
+      ],
+      "how_to_test": "Test pytest que construye GeminiProvider con una clave ficticia y comprueba client._api_client o las opciones http: api_version v1beta y timeout >= 300000. Test que, simulando generate_content, comprueba que image_size 8K llega a ImageConfig. pnpm run build (tsc) en el frontend."
+    },
+    {
+      "id": "PL-003",
+      "title": "Proporciones 1:4, 4:1, 1:8 y 8:1 para gemini-nano-banana-3",
+      "description": "Como usuario quiero elegir las proporciones 1:4, 4:1, 1:8 y 8:1 cuando uso gemini-nano-banana-3, sin que aparezcan en modelos que no las admiten.",
+      "acceptance_criteria": [
+        "ASPECT_RATIOS (o la lista equivalente) incluye 1:4, 4:1, 1:8 y 8:1, y el esquema zod las acepta.",
+        "El selector de proporción muestra las cuatro nuevas solo cuando el modelo es gemini-nano-banana-3.",
+        "Los demás modelos con proporción (gemini-3-pro-image-preview, gemini-3.1-flash-image-preview, gpt-image-1, gpt-image-2) siguen mostrando solo 1:1, 16:9, 9:16, 4:3 y 3:4.",
+        "Si el usuario cambia de gemini-nano-banana-3 a otro modelo con una proporción nueva seleccionada, esa selección se limpia.",
+        "La lógica de qué proporciones admite cada modelo vive en trial.ts (o en un hook), no duplicada en el componente."
+      ],
+      "how_to_test": "No hay infraestructura de tests en el frontend: comprobar con pnpm run build (tsc -b) y revisando el diff de usePromptEditor.ts y trial.ts. Si se quiere, un script node temporal fuera de git que importe las funciones."
+    },
+    {
+      "id": "PL-004",
+      "title": "Añadir el SDK openai a pyproject.toml",
+      "description": "backend/app/providers/openai.py importa el SDK openai, que está en requirements.txt (openai>=1.0) pero no en pyproject.toml ni en uv.lock, así que uv sync no lo instala.",
+      "acceptance_criteria": [
+        "backend/pyproject.toml declara openai con una restricción coherente con requirements.txt (openai>=1.0).",
+        "backend/uv.lock está actualizado e incluye openai.",
+        "uv lock --check pasa y uv run python -c \"import openai\" funciona."
+      ],
+      "how_to_test": "cd backend && uv lock --check && uv sync && uv run python -c \"import openai; print(openai.__version__)\""
+    }
+  ]
+}

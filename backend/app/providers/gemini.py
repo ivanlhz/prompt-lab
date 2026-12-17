@@ -28,11 +28,16 @@ _SAFETY_SETTINGS = [
 ]
 
 
+# Las peticiones en 8K exigen v1beta y un timeout de cliente de 300 s o más.
+_API_VERSION = "v1beta"
+_TIMEOUT_MS = 300_000  # HttpOptions.timeout está en milisegundos
+
+
 class GeminiProvider(ImageProvider):
     def __init__(self):
-        http_options = None
+        http_options = types.HttpOptions(api_version=_API_VERSION, timeout=_TIMEOUT_MS)
         if settings.GEMINI_API_BASE_URL:
-            http_options = types.HttpOptions(base_url=settings.GEMINI_API_BASE_URL)
+            http_options.base_url = settings.GEMINI_API_BASE_URL
         self._client = genai.Client(
             api_key=settings.GEMINI_API_KEY,
             http_options=http_options,
@@ -48,6 +53,7 @@ class GeminiProvider(ImageProvider):
             "gemini-2.5-flash-image",
             "gemini-3-pro-image-preview",
             "gemini-3.1-flash-image-preview",
+            "gemini-nano-banana-3",
         ]
 
     async def process(

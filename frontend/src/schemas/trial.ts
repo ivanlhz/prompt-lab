@@ -1,6 +1,17 @@
 import { z } from "zod";
 
-export const ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4"] as const;
+/** Proporciones comunes a todos los modelos con proporción. */
+const BASE_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4"] as const;
+
+/** Proporciones extra que solo admite gemini-nano-banana-3. */
+const EXTENDED_ASPECT_RATIOS = ["1:4", "4:1", "1:8", "8:1"] as const;
+
+export const ASPECT_RATIOS = [
+  ...BASE_ASPECT_RATIOS,
+  ...EXTENDED_ASPECT_RATIOS,
+] as const;
+
+export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
 export type ImageSizeOption = { label: string; value: string };
 
@@ -8,6 +19,7 @@ const DEFAULT_IMAGE_SIZES: ImageSizeOption[] = [
   { label: "1k", value: "1K" },
   { label: "2k", value: "2K" },
   { label: "4k", value: "4K" },
+  { label: "8k", value: "8K" },
 ];
 
 const OPENAI_IMAGE_SIZES: ImageSizeOption[] = [
@@ -19,17 +31,19 @@ const OPENAI_IMAGE_SIZES: ImageSizeOption[] = [
 
 type DefaultImageSizeValue = (typeof DEFAULT_IMAGE_SIZES)[number]["value"];
 
-/** Which image sizes each model supports. Models not listed default to all sizes. */
+/** Tamaños que soporta cada modelo. Los modelos no listados usan 1K, 2K y 4K (8K es exclusivo de gemini-nano-banana-3). */
 export const MODEL_SUPPORTED_SIZES: Record<string, DefaultImageSizeValue[]> = {
   "gemini-2.5-flash-image": ["1K"],
   "gemini-3-pro-image-preview": ["1K", "2K", "4K"],
   "gemini-3.1-flash-image-preview": ["1K", "2K", "4K"],
+  "gemini-nano-banana-3": ["1K", "2K", "4K", "8K"],
 };
+
+const DEFAULT_SIZE_VALUES_WITHOUT_8K: DefaultImageSizeValue[] = ["1K", "2K", "4K"];
 
 export function getSizesForModel(model: string) {
   if (model === "gpt-image-1" || model === "gpt-image-2") return OPENAI_IMAGE_SIZES;
-  const supported = MODEL_SUPPORTED_SIZES[model];
-  if (!supported) return DEFAULT_IMAGE_SIZES;
+  const supported = MODEL_SUPPORTED_SIZES[model] ?? DEFAULT_SIZE_VALUES_WITHOUT_8K;
   return DEFAULT_IMAGE_SIZES.filter((s) => supported.includes(s.value));
 }
 
@@ -37,12 +51,22 @@ export function getSizesForModel(model: string) {
 const MODELS_WITH_ASPECT_RATIO = new Set([
   "gemini-3-pro-image-preview",
   "gemini-3.1-flash-image-preview",
+  "gemini-nano-banana-3",
   "gpt-image-1",
   "gpt-image-2",
 ]);
 
 export function supportsAspectRatio(model: string): boolean {
   return MODELS_WITH_ASPECT_RATIO.has(model);
+}
+
+const NO_ASPECT_RATIOS: readonly AspectRatio[] = [];
+
+/** Proporciones que ofrece cada modelo. Vacío si el modelo no admite proporción. */
+export function getAspectRatiosForModel(model: string): readonly AspectRatio[] {
+  if (!supportsAspectRatio(model)) return NO_ASPECT_RATIOS;
+  if (model === "gemini-nano-banana-3") return ASPECT_RATIOS;
+  return BASE_ASPECT_RATIOS;
 }
 
 export const MAX_IMAGES_PER_PROMPT = 4;
